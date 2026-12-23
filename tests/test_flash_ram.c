@@ -196,6 +196,45 @@ static void test_one_read_fails_after_the_given_number_of_reads(void) {
   TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, 0, 0, &byte, 1));
 }
 
+static void expect_byte(uint32_t block, uint8_t expected) {
+  uint8_t byte;
+  TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, block, 0, &byte, 1));
+  TEST_ASSERT_EQUAL_HEX8(expected, byte);
+}
+
+static void test_broken_block_fails_in_the_chosen_way(void) {
+  const uint8_t data = 0x50;
+  flash.prog(flash.ctx, 1, 0, &data, 1);
+
+  speiz_flash_ram_break_blocks(&ram, 1u << 1, SPEIZ_FLASH_RAM_ERASE_FAILS);
+  TEST_ASSERT_EQUAL_INT(-1, flash.erase(flash.ctx, 1));
+  expect_byte(1, 0x50);
+
+  speiz_flash_ram_break_blocks(&ram, 1u << 1, SPEIZ_FLASH_RAM_ERASE_DOES_NOTHING);
+  TEST_ASSERT_EQUAL_INT(0, flash.erase(flash.ctx, 1));
+  expect_byte(1, 0x50);
+
+  speiz_flash_ram_break_blocks(&ram, 1u << 1, SPEIZ_FLASH_RAM_PROG_FAILS);
+  TEST_ASSERT_EQUAL_INT(0, flash.erase(flash.ctx, 1));
+  TEST_ASSERT_EQUAL_INT(-1, flash.prog(flash.ctx, 1, 0, &data, 1));
+  expect_byte(1, 0xFF);
+
+  speiz_flash_ram_break_blocks(&ram, 1u << 1, SPEIZ_FLASH_RAM_PROG_STORES_A_WRONG_BIT);
+  TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, 1, 0, &data, 1));
+  expect_byte(1, 0x51);
+}
+
+static void test_other_blocks_keep_working_next_to_a_broken_one(void) {
+  const uint8_t data = 0x50;
+  for (int fault = SPEIZ_FLASH_RAM_ERASE_FAILS; fault <= SPEIZ_FLASH_RAM_PROG_STORES_A_WRONG_BIT;
+       fault++) {
+    speiz_flash_ram_break_blocks(&ram, 1u << 1, (speiz_flash_ram_fault_t)fault);
+    TEST_ASSERT_EQUAL_INT(0, flash.erase(flash.ctx, 2));
+    TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, 2, 0, &data, 1));
+    expect_byte(2, 0x50);
+  }
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_init_copies_the_shape_into_the_contract);
@@ -213,5 +252,7 @@ int main(void) {
   RUN_TEST(test_power_cut_counts_across_several_writes);
   RUN_TEST(test_power_cut_during_an_erase_leaves_the_block_as_it_was);
   RUN_TEST(test_one_read_fails_after_the_given_number_of_reads);
+  RUN_TEST(test_broken_block_fails_in_the_chosen_way);
+  RUN_TEST(test_other_blocks_keep_working_next_to_a_broken_one);
   return UNITY_END();
 }

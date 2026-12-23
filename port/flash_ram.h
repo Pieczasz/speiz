@@ -6,6 +6,13 @@
 
 #include <stdbool.h>
 
+typedef enum speiz_flash_ram_fault {
+  SPEIZ_FLASH_RAM_ERASE_FAILS,
+  SPEIZ_FLASH_RAM_ERASE_DOES_NOTHING,
+  SPEIZ_FLASH_RAM_PROG_FAILS,
+  SPEIZ_FLASH_RAM_PROG_STORES_A_WRONG_BIT,
+} speiz_flash_ram_fault_t;
+
 typedef struct speiz_flash_ram {
   uint8_t *mem;
   uint32_t block_size;
@@ -24,6 +31,9 @@ typedef struct speiz_flash_ram {
 
   bool read_error_armed;
   uint32_t reads_until_error;
+
+  uint32_t broken_blocks;
+  speiz_flash_ram_fault_t fault;
 } speiz_flash_ram_t;
 
 void speiz_flash_ram_init(speiz_flash_ram_t *ram, speiz_flash_t *flash, uint8_t *mem,
@@ -36,5 +46,9 @@ void speiz_flash_ram_power_on(speiz_flash_ram_t *ram);
 
 /* After `reads` more reads, one read fails. */
 void speiz_flash_ram_fail_read_after(speiz_flash_ram_t *ram, uint32_t reads);
+
+/* Bit n of `blocks` breaks block n. Only the first 32 blocks can be broken. */
+void speiz_flash_ram_break_blocks(speiz_flash_ram_t *ram, uint32_t blocks,
+                                  speiz_flash_ram_fault_t fault);
 
 #endif

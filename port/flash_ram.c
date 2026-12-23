@@ -41,6 +41,10 @@ static bool read_fails(speiz_flash_ram_t *ram) {
   return false;
 }
 
+static bool has_fault(const speiz_flash_ram_t *ram, uint32_t block, speiz_flash_ram_fault_t fault) {
+  return block < 32 && (ram->broken_blocks >> block & 1u) != 0 && ram->fault == fault;
+}
+
 static int ram_read(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t len) {
   speiz_flash_ram_t *ram = ctx;
 
@@ -62,6 +66,8 @@ static int ram_prog(void *ctx, uint32_t block, uint32_t off, const void *buf, ui
   uint8_t *target = block_start(ram, block) + off;
   if (ram->strict && !is_erased(target, len))
     return -1;
+  if (has_fault(ram, block, SPEIZ_FLASH_RAM_PROG_FAILS))
+    return -1;
 
   ram->prog_calls++;
   for (uint32_t unit = 0; unit < len; unit += ram->prog_size) {
@@ -71,6 +77,8 @@ static int ram_prog(void *ctx, uint32_t block, uint32_t off, const void *buf, ui
       target[i] &= data[i]; /* NOR flash can only turn 1 bits into 0 bits */
     ram->prog_bytes += ram->prog_size;
   }
+  if (has_fault(ram, block, SPEIZ_FLASH_RAM_PROG_STORES_A_WRONG_BIT))
+    target[len - 1] ^= 0x01;
   return 0;
 }
 
@@ -79,6 +87,10 @@ static int ram_erase(void *ctx, uint32_t block) {
 
   if (!ram->powered || block >= ram->block_count)
     return -1;
+  if (has_fault(ram, block, SPEIZ_FLASH_RAM_ERASE_FAILS))
+    return -1;
+  if (has_fault(ram, block, SPEIZ_FLASH_RAM_ERASE_DOES_NOTHING))
+    return 0;
   if (!power_survives_one_unit(ram))
     return -1;
   memset(block_start(ram, block), 0xFF, ram->block_size);
@@ -121,4 +133,10 @@ void speiz_flash_ram_power_on(speiz_flash_ram_t *ram) {
 void speiz_flash_ram_fail_read_after(speiz_flash_ram_t *ram, uint32_t reads) {
   ram->read_error_armed = true;
   ram->reads_until_error = reads;
+}
+
+void speiz_flash_ram_break_blocks(speiz_flash_ram_t *ram, uint32_t blocks,
+                                  speiz_flash_ram_fault_t fault) {
+  ram->broken_blocks = blocks;
+  ram->fault = fault;
 }
