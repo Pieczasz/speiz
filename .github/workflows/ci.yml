@@ -51,6 +51,14 @@ jobs:
       - name: Run the tests
         run: make -k test-m0
 
+  coverage:
+    name: Full MC/DC coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: gcc --version
+      - run: make coverage
+
   cmake:
     name: CMake package builds
     runs-on: ubuntu-latest
