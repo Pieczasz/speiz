@@ -38,8 +38,8 @@ int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema
  * whole program unit. Blocks that cannot be written are skipped. After SPEIZ_LOG_MAX_FAILED_BLOCKS
  * of them in a row nothing is written until the log is opened again, because a broken connection to
  * the flash would otherwise erase the whole history. After an error the same chunk can be appended
- * again. */
-int speiz_log_append(speiz_log_t *log, const speiz_chunk_header_t *header, uint8_t *chunk);
+ * again. Sets header->restarts. */
+int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *chunk);
 
 /* Reads from the oldest chunk to the newest. Do not append while reading. */
 speiz_log_cursor_t speiz_log_begin(const speiz_log_t *log);

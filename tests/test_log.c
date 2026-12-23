@@ -152,6 +152,22 @@ static void test_chunk_sizes_that_cannot_be_stored_are_refused(void) {
   TEST_ASSERT_EQUAL_UINT32(erase_calls, ram.erase_calls);
 }
 
+static void test_time_that_does_not_fit_is_refused(void) {
+  uint8_t chunk[SPEIZ_CHUNK_HEADER_SIZE + 4] = {0};
+  speiz_chunk_header_t header = {.t_start = SPEIZ_CHUNK_MAX_TIME, .payload_size = 1};
+  open_log();
+  TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log_, &header, chunk));
+  speiz_log_cursor_t cursor = speiz_log_begin(&log_);
+  speiz_log_entry_t entry;
+  TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log_, &cursor, &entry));
+  TEST_ASSERT_EQUAL_HEX64(SPEIZ_CHUNK_MAX_TIME, entry.header.t_start);
+
+  uint32_t prog_calls = ram.prog_calls;
+  header.t_start++;
+  TEST_ASSERT_EQUAL_INT(-1, speiz_log_append(&log_, &header, chunk));
+  TEST_ASSERT_EQUAL_UINT32(prog_calls, ram.prog_calls);
+}
+
 static void test_padding_on_flash_stays_erased(void) {
   new_chip(8);
   open_log();
@@ -358,6 +374,7 @@ int main(void) {
   RUN_TEST(test_every_chunk_is_one_flash_write);
   RUN_TEST(test_reopening_keeps_the_data_and_counts_boots);
   RUN_TEST(test_chunk_sizes_that_cannot_be_stored_are_refused);
+  RUN_TEST(test_time_that_does_not_fit_is_refused);
   RUN_TEST(test_padding_on_flash_stays_erased);
   RUN_TEST(test_damaged_payload_loses_only_that_chunk);
   RUN_TEST(test_damaged_block_header_loses_only_that_block);

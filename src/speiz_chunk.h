@@ -5,13 +5,15 @@
 #include "speiz.h"
 
 #define SPEIZ_CHUNK_HEADER_SIZE 16u
+#define SPEIZ_CHUNK_MAX_TIME UINT64_C(0x00FFFFFFFFFFFFFF)
 
 typedef struct speiz_chunk_header {
   uint64_t t_start;
-  uint32_t crc; /* filled in by speiz_chunk_check */
+  uint32_t content_crc; /* leaves out `restarts`, filled in by speiz_chunk_check */
   uint16_t payload_size;
   uint8_t series;
   uint8_t codec;
+  uint8_t restarts; /* since the block was started */
 } speiz_chunk_header_t;
 
 typedef enum speiz_chunk_state {
