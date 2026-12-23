@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: MIT */
+#ifndef SPEIZ_CHUNK_H
+#define SPEIZ_CHUNK_H
+
+#include "speiz.h"
+
+#define SPEIZ_CHUNK_HEADER_SIZE 16u
+
+typedef struct speiz_chunk_header {
+  uint64_t t_start;
+  uint16_t payload_size;
+  uint8_t series;
+  uint8_t codec;
+} speiz_chunk_header_t;
+
+typedef enum speiz_chunk_state {
+  SPEIZ_CHUNK_VALID,
+  SPEIZ_CHUNK_NONE,
+  SPEIZ_CHUNK_CORRUPT,
+} speiz_chunk_state_t;
+
+/* Fills in the first SPEIZ_CHUNK_HEADER_SIZE bytes of `chunk`. The payload must already follow. */
+void speiz_chunk_seal(uint8_t *chunk, const speiz_chunk_header_t *header);
+
+/* Bytes the chunk takes on flash, padding included. */
+uint32_t speiz_chunk_size_on_flash(const speiz_flash_t *flash, uint16_t payload_size);
+
+/* Checks the chunk at `off`, payload included. CORRUPT still has a usable payload_size, so the
+ * chunk can be skipped. Returns 0, or -1 if the flash cannot be read. */
+int speiz_chunk_check(const speiz_flash_t *flash, uint32_t block, uint32_t off,
+                      speiz_chunk_state_t *state, speiz_chunk_header_t *header);
+
+#endif

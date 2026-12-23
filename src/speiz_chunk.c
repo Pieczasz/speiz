@@ -1,0 +1,76 @@
+/* SPDX-License-Identifier: MIT */
+#include "speiz_chunk.h"
+
+#include "speiz_bytes.h"
+#include "speiz_crc32c.h"
+
+#define CHECK_BUFFER_SIZE 32u
+
+enum {
+  OFFSET_SERIES = 0,
+  OFFSET_CODEC = 1,
+  OFFSET_PAYLOAD_SIZE = 2,
+  OFFSET_T_START = 4,
+  OFFSET_CRC = 12,
+};
+
+void speiz_chunk_seal(uint8_t *chunk, const speiz_chunk_header_t *header) {
+  chunk[OFFSET_SERIES] = header->series;
+  chunk[OFFSET_CODEC] = header->codec;
+  put_le16(chunk + OFFSET_PAYLOAD_SIZE, header->payload_size);
+  put_le64(chunk + OFFSET_T_START, header->t_start);
+
+  uint32_t crc = speiz_crc32c(0, chunk, OFFSET_CRC);
+  crc = speiz_crc32c(crc, chunk + SPEIZ_CHUNK_HEADER_SIZE, header->payload_size);
+  put_le32(chunk + OFFSET_CRC, crc);
+}
+
+uint32_t speiz_chunk_size_on_flash(const speiz_flash_t *flash, uint16_t payload_size) {
+  uint32_t size = SPEIZ_CHUNK_HEADER_SIZE + payload_size;
+  uint32_t partial_unit = size % flash->prog_size;
+  return partial_unit == 0 ? size : size + flash->prog_size - partial_unit;
+}
+
+static int add_payload_to_crc(const speiz_flash_t *flash, uint32_t block, uint32_t off,
+                              uint32_t size, uint32_t *crc) {
+  uint8_t buffer[CHECK_BUFFER_SIZE];
+
+  while (size > 0) {
+    uint32_t part = size < sizeof buffer ? size : sizeof buffer;
+    if (flash->read(flash->ctx, block, off, buffer, part) != 0)
+      return -1;
+    *crc = speiz_crc32c(*crc, buffer, part);
+    off += part;
+    size -= part;
+  }
+  return 0;
+}
+
+int speiz_chunk_check(const speiz_flash_t *flash, uint32_t block, uint32_t off,
+                      speiz_chunk_state_t *state, speiz_chunk_header_t *header) {
+  uint8_t bytes[SPEIZ_CHUNK_HEADER_SIZE];
+  uint32_t space = flash->block_size - off;
+
+  *state = SPEIZ_CHUNK_NONE;
+  if (space < sizeof bytes)
+    return 0;
+  if (flash->read(flash->ctx, block, off, bytes, sizeof bytes) != 0)
+    return -1;
+
+  header->series = bytes[OFFSET_SERIES];
+  header->codec = bytes[OFFSET_CODEC];
+  header->payload_size = get_le16(bytes + OFFSET_PAYLOAD_SIZE);
+  header->t_start = get_le64(bytes + OFFSET_T_START);
+
+  /* A CRC alone accepts some erased and zeroed flash, so the size has to make sense first. */
+  if (header->payload_size == 0 || header->payload_size == 0xFFFF ||
+      speiz_chunk_size_on_flash(flash, header->payload_size) > space)
+    return 0;
+
+  uint32_t crc = speiz_crc32c(0, bytes, OFFSET_CRC);
+  if (add_payload_to_crc(flash, block, off + SPEIZ_CHUNK_HEADER_SIZE, header->payload_size, &crc) !=
+      0)
+    return -1;
+  *state = crc == get_le32(bytes + OFFSET_CRC) ? SPEIZ_CHUNK_VALID : SPEIZ_CHUNK_CORRUPT;
+  return 0;
+}
