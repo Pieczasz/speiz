@@ -1,0 +1,42 @@
+/* SPDX-License-Identifier: MIT */
+#ifndef SPEIZ_LOG_H
+#define SPEIZ_LOG_H
+
+#include "speiz_chunk.h"
+#include "speiz_ring.h"
+
+typedef struct speiz_log {
+  speiz_ring_t ring;
+  uint32_t boot_id;
+  uint32_t schema_hash;
+  uint32_t write_off;
+} speiz_log_t;
+
+typedef struct speiz_log_cursor {
+  uint32_t block;
+  uint32_t off;
+  uint32_t boot_id;
+} speiz_log_cursor_t;
+
+typedef struct speiz_log_entry {
+  speiz_chunk_header_t header;
+  uint32_t boot_id;
+  uint32_t block;
+  uint32_t payload_off;
+} speiz_log_entry_t;
+
+/* The first append after opening starts a new block, so a chunk that was cut off by a power failure
+ * is always the last one in its block. */
+int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema_hash);
+
+/* `chunk` holds SPEIZ_CHUNK_HEADER_SIZE free bytes, the payload, and room to round the size up to a
+ * whole program unit. After an error the same chunk can be appended again. */
+int speiz_log_append(speiz_log_t *log, const speiz_chunk_header_t *header, uint8_t *chunk);
+
+/* Reads from the oldest chunk to the newest. Do not append while reading. */
+speiz_log_cursor_t speiz_log_begin(const speiz_log_t *log);
+
+/* Returns 1 if there is another chunk, 0 at the end, -1 if the flash cannot be read. */
+int speiz_log_next(const speiz_log_t *log, speiz_log_cursor_t *cursor, speiz_log_entry_t *entry);
+
+#endif

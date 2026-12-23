@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "speiz_ring.h"
 
-#include "speiz_block.h"
-
 #include <string.h>
 
 static bool is_usable(const speiz_flash_t *flash) {
@@ -10,8 +8,8 @@ static bool is_usable(const speiz_flash_t *flash) {
          flash->prog_size != 0 && SPEIZ_BLOCK_HEADER_SIZE % flash->prog_size == 0;
 }
 
-static int read_header(const speiz_flash_t *flash, uint32_t block, speiz_block_state_t *state,
-                       speiz_block_header_t *header) {
+int speiz_ring_read_header(const speiz_flash_t *flash, uint32_t block, speiz_block_state_t *state,
+                           speiz_block_header_t *header) {
   uint8_t bytes[SPEIZ_BLOCK_HEADER_SIZE];
 
   if (flash->read(flash->ctx, block, 0, bytes, sizeof bytes) != 0)
@@ -20,7 +18,7 @@ static int read_header(const speiz_flash_t *flash, uint32_t block, speiz_block_s
   return 0;
 }
 
-static uint32_t block_after(const speiz_ring_t *ring, uint32_t block) {
+uint32_t speiz_ring_block_after(const speiz_ring_t *ring, uint32_t block) {
   return block + 1 < ring->flash->block_count ? block + 1 : 0;
 }
 
@@ -40,20 +38,20 @@ static void add_block(speiz_ring_t *ring, uint32_t block, const speiz_block_head
 }
 
 static int forget_oldest_block(speiz_ring_t *ring) {
-  uint32_t block = block_after(ring, ring->oldest_block);
+  uint32_t block = speiz_ring_block_after(ring, ring->oldest_block);
   uint32_t seq = ring->newest_seq;
 
   while (block != ring->newest_block) {
     speiz_block_state_t state;
     speiz_block_header_t header;
 
-    if (read_header(ring->flash, block, &state, &header) != 0)
+    if (speiz_ring_read_header(ring->flash, block, &state, &header) != 0)
       return -1;
     if (state == SPEIZ_BLOCK_VALID) {
       seq = header.block_seq;
       break;
     }
-    block = block_after(ring, block);
+    block = speiz_ring_block_after(ring, block);
   }
   ring->oldest_block = block;
   ring->oldest_seq = seq;
@@ -72,7 +70,7 @@ int speiz_ring_scan(speiz_ring_t *ring, const speiz_flash_t *flash) {
     speiz_block_state_t state;
     speiz_block_header_t header;
 
-    if (read_header(flash, block, &state, &header) != 0)
+    if (speiz_ring_read_header(flash, block, &state, &header) != 0)
       return -1;
     if (state == SPEIZ_BLOCK_VALID)
       add_block(ring, block, &header);
@@ -86,12 +84,13 @@ int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t t_base,
                        uint32_t schema_hash) {
   const speiz_flash_t *flash = ring->flash;
   bool empty = ring->used_blocks == 0;
-  uint32_t block = empty ? 0 : block_after(ring, ring->newest_block);
+  uint32_t block = empty ? 0 : speiz_ring_block_after(ring, ring->newest_block);
   speiz_block_state_t state;
   speiz_block_header_t header;
   uint8_t bytes[SPEIZ_BLOCK_HEADER_SIZE];
 
-  if (read_header(flash, block, &state, &header) != 0 || state == SPEIZ_BLOCK_UNSUPPORTED)
+  if (speiz_ring_read_header(flash, block, &state, &header) != 0 ||
+      state == SPEIZ_BLOCK_UNSUPPORTED)
     return -1;
   if (!empty && block == ring->oldest_block && forget_oldest_block(ring) != 0)
     return -1;
