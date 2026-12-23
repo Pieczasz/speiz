@@ -1,0 +1,10 @@
+-std=c99
+-Iinclude
+-Isrc
+-Iport
+-Itests/unity
+-Wall
+-Wextra
+-Wpedantic
+-Wshadow
+-Wconversion
