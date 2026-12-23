@@ -36,17 +36,29 @@ static void write_torn_header(uint32_t block, uint32_t seq, uint32_t units) {
   speiz_flash_ram_power_on(&ram);
 }
 
+static uint32_t used_blocks(void) {
+  uint32_t used = 0;
+  for (uint32_t block = 0; block < BLOCK_COUNT; block++) {
+    speiz_block_header_t header;
+    used += speiz_block_header_decode(memory + block * BLOCK_SIZE, &header) == SPEIZ_BLOCK_VALID;
+  }
+  return used;
+}
+
 static void expect_ring(uint32_t used, uint32_t oldest, uint32_t newest, uint32_t newest_seq) {
   TEST_ASSERT_EQUAL_INT(0, speiz_ring_scan(&ring, &flash));
-  TEST_ASSERT_EQUAL_UINT32(used, ring.used_blocks);
+  TEST_ASSERT_FALSE(ring.empty);
+  TEST_ASSERT_EQUAL_UINT32(used, used_blocks());
   TEST_ASSERT_EQUAL_UINT32(oldest, ring.oldest_block);
   TEST_ASSERT_EQUAL_UINT32(newest, ring.newest_block);
-  TEST_ASSERT_EQUAL_HEX32(newest_seq, ring.newest_seq);
+  TEST_ASSERT_EQUAL_HEX32(newest_seq + 1, ring.next_seq);
 }
 
 static void test_empty_chip_has_no_used_blocks(void) {
   TEST_ASSERT_EQUAL_INT(0, speiz_ring_scan(&ring, &flash));
-  TEST_ASSERT_EQUAL_UINT32(0, ring.used_blocks);
+  TEST_ASSERT_TRUE(ring.empty);
+  TEST_ASSERT_EQUAL_UINT32(0, ring.next_block);
+  TEST_ASSERT_EQUAL_UINT32(1, ring.next_seq);
   TEST_ASSERT_EQUAL_UINT32(0, ring.unsupported_blocks);
 }
 
@@ -130,11 +142,11 @@ static void test_read_error_is_reported(void) {
 static void expect_same_as_a_fresh_scan(void) {
   speiz_ring_t fresh;
   TEST_ASSERT_EQUAL_INT(0, speiz_ring_scan(&fresh, &flash));
-  TEST_ASSERT_EQUAL_UINT32(fresh.used_blocks, ring.used_blocks);
+  TEST_ASSERT_EQUAL_INT(fresh.empty, ring.empty);
   TEST_ASSERT_EQUAL_UINT32(fresh.oldest_block, ring.oldest_block);
-  TEST_ASSERT_EQUAL_HEX32(fresh.oldest_seq, ring.oldest_seq);
   TEST_ASSERT_EQUAL_UINT32(fresh.newest_block, ring.newest_block);
-  TEST_ASSERT_EQUAL_HEX32(fresh.newest_seq, ring.newest_seq);
+  TEST_ASSERT_EQUAL_UINT32(fresh.next_block, ring.next_block);
+  TEST_ASSERT_EQUAL_HEX32(fresh.next_seq, ring.next_seq);
   TEST_ASSERT_EQUAL_UINT32(fresh.newest_boot_id, ring.newest_boot_id);
 }
 
@@ -178,7 +190,7 @@ static void test_going_around_the_ring_matches_a_fresh_scan(void) {
   for (uint32_t i = 0; i < 3 * BLOCK_COUNT; i++) {
     TEST_ASSERT_EQUAL_INT(0, speiz_ring_advance(&ring, 1, 0, 0));
     TEST_ASSERT_EQUAL_UINT32(i % BLOCK_COUNT, ring.newest_block);
-    TEST_ASSERT_EQUAL_UINT32(i < BLOCK_COUNT ? i + 1 : BLOCK_COUNT, ring.used_blocks);
+    TEST_ASSERT_EQUAL_UINT32(i < BLOCK_COUNT ? i + 1 : BLOCK_COUNT, used_blocks());
     TEST_ASSERT_EQUAL_UINT32(i + 1, ram.erase_calls);
     expect_same_as_a_fresh_scan();
   }
@@ -191,7 +203,7 @@ static void test_advance_across_the_counter_wrap(void) {
     TEST_ASSERT_EQUAL_INT(0, speiz_ring_advance(&ring, 1, 0, 0));
     expect_same_as_a_fresh_scan();
   }
-  TEST_ASSERT_EQUAL_HEX32(5, ring.newest_seq);
+  TEST_ASSERT_EQUAL_HEX32(6, ring.next_seq);
 }
 
 static void test_advance_with_corrupt_blocks_anywhere(void) {
@@ -206,11 +218,11 @@ static void test_advance_with_corrupt_blocks_anywhere(void) {
       TEST_ASSERT_EQUAL_INT(0, speiz_ring_advance(&ring, 1, 0, 0));
       expect_same_as_a_fresh_scan();
     }
-    TEST_ASSERT_EQUAL_UINT32(BLOCK_COUNT, ring.used_blocks);
+    TEST_ASSERT_EQUAL_UINT32(BLOCK_COUNT, used_blocks());
   }
 }
 
-static void test_advance_never_erases_an_unsupported_block(void) {
+static void test_advance_skips_an_unsupported_block_without_erasing_it(void) {
   scan_and_advance(1);
   write_header(1, 2, 1);
   uint8_t *newer_version = memory + 1 * BLOCK_SIZE;
@@ -219,8 +231,11 @@ static void test_advance_never_erases_an_unsupported_block(void) {
   uint32_t erase_calls = ram.erase_calls;
 
   TEST_ASSERT_EQUAL_INT(0, speiz_ring_scan(&ring, &flash));
-  TEST_ASSERT_EQUAL_INT(-1, speiz_ring_advance(&ring, 1, 0, 0));
+  TEST_ASSERT_EQUAL_INT(1, speiz_ring_advance(&ring, 1, 0, 0));
   TEST_ASSERT_EQUAL_UINT32(erase_calls, ram.erase_calls);
+  TEST_ASSERT_EQUAL_INT(0, speiz_ring_advance(&ring, 1, 0, 0));
+  TEST_ASSERT_EQUAL_UINT32(2, ring.newest_block);
+  TEST_ASSERT_EQUAL_UINT32(1, ring.unsupported_blocks);
 }
 
 static void test_power_cut_at_every_step_of_advance(void) {
@@ -231,21 +246,22 @@ static void test_power_cut_at_every_step_of_advance(void) {
       setUp();
       scan_and_advance(filled);
       speiz_ring_t before = ring;
+      uint32_t used_before = used_blocks();
       bool erased_oldest = filled >= BLOCK_COUNT && cut > 0;
 
       speiz_flash_ram_cut_power_after(&ram, cut);
-      TEST_ASSERT_EQUAL_INT(-1, speiz_ring_advance(&ring, 2, 0, 0));
+      TEST_ASSERT_EQUAL_INT(1, speiz_ring_advance(&ring, 2, 0, 0));
       speiz_flash_ram_power_on(&ram);
 
       speiz_ring_t interrupted = ring;
       TEST_ASSERT_EQUAL_INT(0, speiz_ring_scan(&ring, &flash));
-      TEST_ASSERT_EQUAL_UINT32(before.used_blocks - (erased_oldest ? 1 : 0), ring.used_blocks);
+      TEST_ASSERT_EQUAL_UINT32(used_before - (erased_oldest ? 1 : 0), used_blocks());
       TEST_ASSERT_EQUAL_UINT32(before.newest_block, ring.newest_block);
-      TEST_ASSERT_EQUAL_HEX32(before.newest_seq, ring.newest_seq);
+      TEST_ASSERT_EQUAL_HEX32(before.next_seq, ring.next_seq);
 
       ring = cut % 2 ? interrupted : ring;
       TEST_ASSERT_EQUAL_INT(0, speiz_ring_advance(&ring, 2, 0, 0));
-      TEST_ASSERT_EQUAL_HEX32(before.newest_seq + 1, ring.newest_seq);
+      TEST_ASSERT_EQUAL_HEX32(before.next_seq + (cut % 2 ? 2 : 1), ring.next_seq);
       expect_same_as_a_fresh_scan();
     }
   }
@@ -265,16 +281,50 @@ static void test_read_error_at_every_step_of_advance(void) {
 
       uint32_t erase_calls = ram.erase_calls;
       speiz_flash_ram_fail_read_after(&ram, failing);
-      if (speiz_ring_advance(&ring, 1, 0, 0) == 0)
+      int result = speiz_ring_advance(&ring, 1, 0, 0);
+      if (result == 0)
         break;
       failures++;
-      TEST_ASSERT_EQUAL_UINT32(erase_calls, ram.erase_calls);
-      expect_same_as_a_fresh_scan();
+      if (result == -1) {
+        TEST_ASSERT_EQUAL_UINT32(erase_calls, ram.erase_calls);
+        expect_same_as_a_fresh_scan();
+      }
+      bool was_empty = ring.empty;
       TEST_ASSERT_EQUAL_INT(0, speiz_ring_advance(&ring, 1, 0, 0));
-      expect_same_as_a_fresh_scan();
+      if (!was_empty)
+        expect_same_as_a_fresh_scan();
     }
   }
   TEST_ASSERT_GREATER_THAN_UINT32(1u << BLOCK_COUNT, failures);
+}
+
+static void test_broken_block_is_skipped_every_time_around(void) {
+  for (int fault = SPEIZ_FLASH_RAM_ERASE_FAILS; fault <= SPEIZ_FLASH_RAM_PROG_STORES_A_WRONG_BIT;
+       fault++) {
+    for (uint32_t broken = 0; broken < BLOCK_COUNT; broken++) {
+      setUp();
+      scan_and_advance(BLOCK_COUNT);
+      speiz_flash_ram_break_blocks(&ram, 1u << broken, (speiz_flash_ram_fault_t)fault);
+
+      for (uint32_t i = 0; i < 5 * BLOCK_COUNT; i++) {
+        bool on_broken = ring.next_block == broken;
+        TEST_ASSERT_EQUAL_INT(on_broken ? 1 : 0, speiz_ring_advance(&ring, 1, 0, 0));
+        if (on_broken)
+          continue;
+        TEST_ASSERT_TRUE(ring.newest_block != broken);
+        expect_same_as_a_fresh_scan();
+      }
+    }
+  }
+}
+
+static void test_number_of_a_failed_block_is_not_used_again(void) {
+  scan_and_advance(1);
+  speiz_flash_ram_fail_read_after(&ram, 1);
+  TEST_ASSERT_EQUAL_INT(1, speiz_ring_advance(&ring, 1, 0, 0));
+  TEST_ASSERT_EQUAL_INT(0, speiz_ring_advance(&ring, 1, 0, 0));
+  TEST_ASSERT_EQUAL_UINT32(2, ring.newest_block);
+  expect_same_as_a_fresh_scan();
 }
 
 int main(void) {
@@ -294,8 +344,10 @@ int main(void) {
   RUN_TEST(test_going_around_the_ring_matches_a_fresh_scan);
   RUN_TEST(test_advance_across_the_counter_wrap);
   RUN_TEST(test_advance_with_corrupt_blocks_anywhere);
-  RUN_TEST(test_advance_never_erases_an_unsupported_block);
+  RUN_TEST(test_advance_skips_an_unsupported_block_without_erasing_it);
   RUN_TEST(test_power_cut_at_every_step_of_advance);
   RUN_TEST(test_read_error_at_every_step_of_advance);
+  RUN_TEST(test_broken_block_is_skipped_every_time_around);
+  RUN_TEST(test_number_of_a_failed_block_is_not_used_again);
   return UNITY_END();
 }

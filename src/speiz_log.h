@@ -5,17 +5,22 @@
 #include "speiz_chunk.h"
 #include "speiz_ring.h"
 
+#define SPEIZ_LOG_MAX_FAILED_BLOCKS 3u
+
 typedef struct speiz_log {
   speiz_ring_t ring;
   uint32_t boot_id;
   uint32_t schema_hash;
   uint32_t write_off;
+  uint32_t failed_blocks;
 } speiz_log_t;
 
 typedef struct speiz_log_cursor {
   uint32_t block;
   uint32_t off;
   uint32_t boot_id;
+  uint32_t block_seq;
+  uint32_t last_crc;
 } speiz_log_cursor_t;
 
 typedef struct speiz_log_entry {
@@ -30,7 +35,10 @@ typedef struct speiz_log_entry {
 int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema_hash);
 
 /* `chunk` holds SPEIZ_CHUNK_HEADER_SIZE free bytes, the payload, and room to round the size up to a
- * whole program unit. After an error the same chunk can be appended again. */
+ * whole program unit. Blocks that cannot be written are skipped. After SPEIZ_LOG_MAX_FAILED_BLOCKS
+ * of them in a row nothing is written until the log is opened again, because a broken connection to
+ * the flash would otherwise erase the whole history. After an error the same chunk can be appended
+ * again. */
 int speiz_log_append(speiz_log_t *log, const speiz_chunk_header_t *header, uint8_t *chunk);
 
 /* Reads from the oldest chunk to the newest. Do not append while reading. */

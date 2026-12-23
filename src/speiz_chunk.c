@@ -61,6 +61,7 @@ int speiz_chunk_check(const speiz_flash_t *flash, uint32_t block, uint32_t off,
   header->codec = bytes[OFFSET_CODEC];
   header->payload_size = get_le16(bytes + OFFSET_PAYLOAD_SIZE);
   header->t_start = get_le64(bytes + OFFSET_T_START);
+  header->crc = get_le32(bytes + OFFSET_CRC);
 
   /* A CRC alone accepts some erased and zeroed flash, so the size has to make sense first. */
   if (header->payload_size == 0 || header->payload_size == 0xFFFF ||
@@ -71,6 +72,6 @@ int speiz_chunk_check(const speiz_flash_t *flash, uint32_t block, uint32_t off,
   if (add_payload_to_crc(flash, block, off + SPEIZ_CHUNK_HEADER_SIZE, header->payload_size, &crc) !=
       0)
     return -1;
-  *state = crc == get_le32(bytes + OFFSET_CRC) ? SPEIZ_CHUNK_VALID : SPEIZ_CHUNK_CORRUPT;
+  *state = crc == header->crc ? SPEIZ_CHUNK_VALID : SPEIZ_CHUNK_CORRUPT;
   return 0;
 }

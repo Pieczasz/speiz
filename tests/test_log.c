@@ -197,11 +197,11 @@ static void cut_power_during_append(uint32_t filled, uint16_t prog_size, bool re
     uint32_t in_next_block = filled == 0 ? 0 : chunks_in_block(next_block);
 
     uint32_t erase_calls = ram.erase_calls;
-    uint32_t oldest_seq = log_.ring.oldest_seq;
+    uint32_t oldest_block = log_.ring.oldest_block;
     speiz_flash_ram_cut_power_after(&ram, cut);
     int result = append(filled + 1);
     bool erased = ram.erase_calls > erase_calls;
-    bool given_up = log_.ring.oldest_seq != oldest_seq;
+    bool given_up = log_.ring.oldest_block != oldest_block;
     uint32_t lost = (reopen ? erased : given_up) ? in_next_block : 0;
     speiz_flash_ram_power_on(&ram);
     if (result == 0)
@@ -268,6 +268,88 @@ static void test_reading_continues_after_a_read_error(void) {
   TEST_ASSERT_GREATER_THAN_UINT32(expected, errors);
 }
 
+static const speiz_flash_ram_fault_t FAULTS[] = {
+    SPEIZ_FLASH_RAM_ERASE_FAILS,
+    SPEIZ_FLASH_RAM_ERASE_DOES_NOTHING,
+    SPEIZ_FLASH_RAM_PROG_FAILS,
+    SPEIZ_FLASH_RAM_PROG_STORES_A_WRONG_BIT,
+};
+#define FAULT_COUNT (sizeof FAULTS / sizeof FAULTS[0])
+
+static void expect_newest_chunks_are_readable(uint32_t newest) {
+  uint32_t count = read_all(numbers_after);
+  uint32_t in_a_row = 1;
+
+  TEST_ASSERT_GREATER_THAN_UINT32(0, count);
+  TEST_ASSERT_EQUAL_UINT32(newest, numbers_after[count - 1]);
+  for (uint32_t i = 1; i < count; i++) {
+    TEST_ASSERT_GREATER_THAN_UINT32(numbers_after[i - 1], numbers_after[i]);
+    in_a_row = numbers_after[i] == numbers_after[i - 1] + 1 ? in_a_row + 1 : 1;
+  }
+  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(newest < 4 ? newest : 4, in_a_row);
+}
+
+static void save_with_a_broken_block(speiz_flash_ram_fault_t fault, uint32_t broken,
+                                     uint32_t filled, bool strict) {
+  new_chip(8);
+  ram.strict = strict;
+  open_log();
+  append_ok(1, filled);
+  speiz_flash_ram_break_blocks(&ram, 1u << broken, fault);
+
+  for (uint32_t number = filled + 1; number <= filled + 60; number++) {
+    TEST_ASSERT_EQUAL_INT(0, append(number));
+    expect_newest_chunks_are_readable(number);
+    if (number % 7 == 0) {
+      open_log();
+      expect_newest_chunks_are_readable(number);
+    }
+  }
+}
+
+static void test_one_broken_block_never_stops_saving(void) {
+  for (uint32_t i = 0; i < FAULT_COUNT; i++) {
+    for (uint32_t broken = 0; broken < BLOCK_COUNT; broken++) {
+      save_with_a_broken_block(FAULTS[i], broken, 0, true);
+      save_with_a_broken_block(FAULTS[i], broken, 17, true);
+      save_with_a_broken_block(FAULTS[i], broken, 17, false);
+    }
+  }
+}
+
+static void test_broken_connection_does_not_erase_the_history(void) {
+  open_log();
+  append_ok(1, 20);
+  uint32_t erase_calls = ram.erase_calls;
+
+  speiz_flash_ram_break_blocks(&ram, 0xF, SPEIZ_FLASH_RAM_PROG_FAILS);
+  TEST_ASSERT_EQUAL_INT(-1, append(21));
+  TEST_ASSERT_LESS_OR_EQUAL_UINT32(erase_calls + SPEIZ_LOG_MAX_FAILED_BLOCKS, ram.erase_calls);
+  erase_calls = ram.erase_calls;
+  for (uint32_t i = 0; i < 50; i++)
+    TEST_ASSERT_EQUAL_INT(-1, append(21));
+  TEST_ASSERT_EQUAL_UINT32(erase_calls, ram.erase_calls);
+  TEST_ASSERT_GREATER_THAN_UINT32(0, read_all(numbers_after));
+
+  speiz_flash_ram_break_blocks(&ram, 0, SPEIZ_FLASH_RAM_PROG_FAILS);
+  TEST_ASSERT_EQUAL_INT(-1, append(21));
+  open_log();
+  TEST_ASSERT_EQUAL_INT(0, append(21));
+  uint32_t count = read_all(numbers_after);
+  TEST_ASSERT_EQUAL_UINT32(21, numbers_after[count - 1]);
+}
+
+static void test_separate_failures_do_not_add_up(void) {
+  open_log();
+  uint32_t number = 1;
+  for (uint32_t i = 0; i < 2 * SPEIZ_LOG_MAX_FAILED_BLOCKS; i++) {
+    append_ok(number, 1);
+    speiz_flash_ram_break_blocks(&ram, 1u << log_.ring.newest_block, SPEIZ_FLASH_RAM_PROG_FAILS);
+    append_ok(number + 1, 1);
+    number += 2;
+  }
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_new_chip_is_empty);
@@ -282,5 +364,8 @@ int main(void) {
   RUN_TEST(test_power_cut_at_every_step_loses_no_saved_chunk);
   RUN_TEST(test_read_error_is_reported);
   RUN_TEST(test_reading_continues_after_a_read_error);
+  RUN_TEST(test_one_broken_block_never_stops_saving);
+  RUN_TEST(test_broken_connection_does_not_erase_the_history);
+  RUN_TEST(test_separate_failures_do_not_add_up);
   return UNITY_END();
 }

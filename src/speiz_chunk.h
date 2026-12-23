@@ -8,6 +8,7 @@
 
 typedef struct speiz_chunk_header {
   uint64_t t_start;
+  uint32_t crc; /* filled in by speiz_chunk_check */
   uint16_t payload_size;
   uint8_t series;
   uint8_t codec;
