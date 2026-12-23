@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 #include "speiz_flash.h"
 
+#include "speiz_bytes.h"
+
 #include <string.h>
 
 #define BUFFER_SIZE 32u
@@ -23,18 +25,18 @@ int speiz_flash_write(const speiz_flash_t *flash, uint32_t block, uint32_t off, 
   return 0;
 }
 
-int speiz_flash_is_erased(const speiz_flash_t *flash, uint32_t block, uint32_t off) {
+int speiz_flash_check_erased(const speiz_flash_t *flash, uint32_t block, uint32_t off,
+                             bool *erased) {
   uint8_t stored[BUFFER_SIZE];
 
-  while (off < flash->block_size) {
+  *erased = true;
+  while (*erased && off < flash->block_size) {
     uint32_t left = flash->block_size - off;
     uint32_t part = left < sizeof stored ? left : sizeof stored;
     if (flash->read(flash->ctx, block, off, stored, part) != 0)
       return -1;
-    for (uint32_t i = 0; i < part; i++)
-      if (stored[i] != 0xFF)
-        return 0;
+    *erased = is_erased(stored, part);
     off += part;
   }
-  return 1;
+  return 0;
 }

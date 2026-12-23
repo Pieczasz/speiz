@@ -4,6 +4,8 @@
 
 #include "speiz.h"
 
+#include <stdbool.h>
+
 #define SPEIZ_CHUNK_HEADER_SIZE 16u
 #define SPEIZ_CHUNK_MAX_TIME UINT64_C(0x00FFFFFFFFFFFFFF)
 
@@ -27,6 +29,9 @@ void speiz_chunk_seal(uint8_t *chunk, const speiz_chunk_header_t *header);
 
 /* Bytes the chunk takes on flash, padding included. */
 uint32_t speiz_chunk_size_on_flash(const speiz_flash_t *flash, uint16_t payload_size);
+
+/* A payload size of 0 or 0xFFFF never fits, because that is how zeroed and erased flash look. */
+bool speiz_chunk_fits(const speiz_flash_t *flash, uint16_t payload_size, uint32_t space);
 
 /* Checks the chunk at `off`, payload included. CORRUPT still has a usable payload_size, so the
  * chunk can be skipped. Returns 0, or -1 if the flash cannot be read. */

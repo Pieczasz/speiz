@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "speiz_log.h"
 
+#include "speiz_bytes.h"
 #include "speiz_flash.h"
 
 #include <string.h>
@@ -30,10 +31,12 @@ static int resume(speiz_log_t *log) {
   if (!intact || restarts == UINT8_MAX || log->ring.newest_schema_hash != log->schema_hash)
     return 0;
 
-  int erased = speiz_flash_is_erased(flash, log->ring.newest_block, off);
-  if (erased == 1)
+  bool erased;
+  if (speiz_flash_check_erased(flash, log->ring.newest_block, off, &erased) != 0)
+    return -1;
+  if (erased)
     log->write_off = off;
-  return erased < 0 ? -1 : 0;
+  return 0;
 }
 
 int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema_hash) {
@@ -51,11 +54,11 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
   uint32_t used = SPEIZ_CHUNK_HEADER_SIZE + header->payload_size;
   uint32_t size = speiz_chunk_size_on_flash(flash, header->payload_size);
 
-  if (header->t_start > SPEIZ_CHUNK_MAX_TIME || header->payload_size == 0 ||
-      header->payload_size == 0xFFFF || size > flash->block_size - SPEIZ_BLOCK_HEADER_SIZE)
+  if (header->t_start > SPEIZ_CHUNK_MAX_TIME ||
+      !speiz_chunk_fits(flash, header->payload_size, flash->block_size - SPEIZ_BLOCK_HEADER_SIZE))
     return -1;
 
-  memset(chunk + used, 0xFF, size - used);
+  memset(chunk + used, ERASED_BYTE, size - used);
 
   while (log->failed_blocks < SPEIZ_LOG_MAX_FAILED_BLOCKS) {
     int result = 0;

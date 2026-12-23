@@ -20,13 +20,6 @@ enum {
   OFFSET_CRC = 28,
 };
 
-static bool is_erased(const uint8_t *bytes, uint32_t len) {
-  for (uint32_t i = 0; i < len; i++)
-    if (bytes[i] != 0xFF)
-      return false;
-  return true;
-}
-
 void speiz_block_header_encode(const speiz_block_header_t *header,
                                uint8_t out[SPEIZ_BLOCK_HEADER_SIZE]) {
   memcpy(out + OFFSET_MAGIC, MAGIC, sizeof MAGIC);
