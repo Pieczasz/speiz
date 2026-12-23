@@ -251,6 +251,32 @@ static void test_power_cut_at_every_step_of_advance(void) {
   }
 }
 
+static void test_read_error_at_every_step_of_advance(void) {
+  uint32_t failures = 0;
+
+  for (uint32_t corrupt = 0; corrupt < 1u << BLOCK_COUNT; corrupt++) {
+    for (uint32_t failing = 0;; failing++) {
+      setUp();
+      scan_and_advance(BLOCK_COUNT + 2);
+      for (uint32_t block = 0; block < BLOCK_COUNT; block++)
+        if (corrupt & (1u << block))
+          memory[block * BLOCK_SIZE] = 0;
+      TEST_ASSERT_EQUAL_INT(0, speiz_ring_scan(&ring, &flash));
+
+      uint32_t erase_calls = ram.erase_calls;
+      speiz_flash_ram_fail_read_after(&ram, failing);
+      if (speiz_ring_advance(&ring, 1, 0, 0) == 0)
+        break;
+      failures++;
+      TEST_ASSERT_EQUAL_UINT32(erase_calls, ram.erase_calls);
+      expect_same_as_a_fresh_scan();
+      TEST_ASSERT_EQUAL_INT(0, speiz_ring_advance(&ring, 1, 0, 0));
+      expect_same_as_a_fresh_scan();
+    }
+  }
+  TEST_ASSERT_GREATER_THAN_UINT32(1u << BLOCK_COUNT, failures);
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_empty_chip_has_no_used_blocks);
@@ -270,5 +296,6 @@ int main(void) {
   RUN_TEST(test_advance_with_corrupt_blocks_anywhere);
   RUN_TEST(test_advance_never_erases_an_unsupported_block);
   RUN_TEST(test_power_cut_at_every_step_of_advance);
+  RUN_TEST(test_read_error_at_every_step_of_advance);
   return UNITY_END();
 }

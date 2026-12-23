@@ -101,9 +101,14 @@ static void test_size_is_rounded_up_to_whole_program_units(void) {
   TEST_ASSERT_EQUAL_UINT32(32, speiz_chunk_size_on_flash(&flash, 9));
 }
 
-static void test_read_error_is_reported(void) {
-  ram.powered = false;
-  TEST_ASSERT_EQUAL_INT(-1, speiz_chunk_check(&flash, 0, OFFSET, &state, &found));
+static void test_read_error_is_reported_at_every_read(void) {
+  const uint32_t reads = 1 + (PAYLOAD_SIZE + 31) / 32;
+  flash.prog(flash.ctx, 0, OFFSET, chunk, sizeof chunk);
+  for (uint32_t failing = 0; failing < reads; failing++) {
+    speiz_flash_ram_fail_read_after(&ram, failing);
+    TEST_ASSERT_EQUAL_INT(-1, speiz_chunk_check(&flash, 0, OFFSET, &state, &found));
+    TEST_ASSERT_EQUAL_INT(SPEIZ_CHUNK_VALID, check_at(OFFSET));
+  }
 }
 
 int main(void) {
@@ -116,6 +121,6 @@ int main(void) {
   RUN_TEST(test_every_single_flipped_bit_is_noticed);
   RUN_TEST(test_torn_chunk_is_never_valid);
   RUN_TEST(test_size_is_rounded_up_to_whole_program_units);
-  RUN_TEST(test_read_error_is_reported);
+  RUN_TEST(test_read_error_is_reported_at_every_read);
   return UNITY_END();
 }

@@ -30,10 +30,21 @@ static bool power_survives_one_unit(speiz_flash_ram_t *ram) {
   return true;
 }
 
-static int ram_read(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t len) {
-  const speiz_flash_ram_t *ram = ctx;
+static bool read_fails(speiz_flash_ram_t *ram) {
+  if (!ram->read_error_armed)
+    return false;
+  if (ram->reads_until_error == 0) {
+    ram->read_error_armed = false;
+    return true;
+  }
+  ram->reads_until_error--;
+  return false;
+}
 
-  if (!ram->powered || !in_range(ram, block, off, len))
+static int ram_read(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t len) {
+  speiz_flash_ram_t *ram = ctx;
+
+  if (!ram->powered || !in_range(ram, block, off, len) || read_fails(ram))
     return -1;
   memcpy(buf, block_start(ram, block) + off, len);
   return 0;
@@ -105,4 +116,9 @@ void speiz_flash_ram_cut_power_after(speiz_flash_ram_t *ram, uint32_t units) {
 void speiz_flash_ram_power_on(speiz_flash_ram_t *ram) {
   ram->powered = true;
   ram->cut_armed = false;
+}
+
+void speiz_flash_ram_fail_read_after(speiz_flash_ram_t *ram, uint32_t reads) {
+  ram->read_error_armed = true;
+  ram->reads_until_error = reads;
 }

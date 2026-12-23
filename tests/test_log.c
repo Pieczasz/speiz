@@ -238,6 +238,36 @@ static void test_read_error_is_reported(void) {
   TEST_ASSERT_EQUAL_INT(-1, speiz_log_open(&log_, &flash, 0));
 }
 
+static void test_reading_continues_after_a_read_error(void) {
+  open_log();
+  append_ok(1, 12);
+  uint32_t expected = read_all(numbers_before);
+  uint32_t errors = 0;
+
+  for (uint32_t failing = 0;; failing++) {
+    speiz_log_cursor_t cursor = speiz_log_begin(&log_);
+    speiz_log_entry_t entry;
+    uint32_t count = 0;
+    bool failed = false;
+    int result;
+
+    speiz_flash_ram_fail_read_after(&ram, failing);
+    while ((result = speiz_log_next(&log_, &cursor, &entry)) != 0) {
+      if (result == -1) {
+        failed = true;
+        continue;
+      }
+      TEST_ASSERT_EQUAL_UINT32(numbers_before[count], (uint32_t)entry.header.t_start);
+      count++;
+    }
+    TEST_ASSERT_EQUAL_UINT32(expected, count);
+    if (!failed)
+      break;
+    errors++;
+  }
+  TEST_ASSERT_GREATER_THAN_UINT32(expected, errors);
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_new_chip_is_empty);
@@ -251,5 +281,6 @@ int main(void) {
   RUN_TEST(test_damaged_block_header_loses_only_that_block);
   RUN_TEST(test_power_cut_at_every_step_loses_no_saved_chunk);
   RUN_TEST(test_read_error_is_reported);
+  RUN_TEST(test_reading_continues_after_a_read_error);
   return UNITY_END();
 }

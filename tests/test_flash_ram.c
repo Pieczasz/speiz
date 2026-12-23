@@ -187,6 +187,15 @@ static void test_power_cut_during_an_erase_leaves_the_block_as_it_was(void) {
   TEST_ASSERT_EQUAL_HEX8(0x00, stored);
 }
 
+static void test_one_read_fails_after_the_given_number_of_reads(void) {
+  uint8_t byte;
+  speiz_flash_ram_fail_read_after(&ram, 2);
+  TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, 0, 0, &byte, 1));
+  TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, 0, 0, &byte, 1));
+  TEST_ASSERT_EQUAL_INT(-1, flash.read(flash.ctx, 0, 0, &byte, 1));
+  TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, 0, 0, &byte, 1));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_init_copies_the_shape_into_the_contract);
@@ -203,5 +212,6 @@ int main(void) {
   RUN_TEST(test_power_cut_stops_a_write_in_the_middle);
   RUN_TEST(test_power_cut_counts_across_several_writes);
   RUN_TEST(test_power_cut_during_an_erase_leaves_the_block_as_it_was);
+  RUN_TEST(test_one_read_fails_after_the_given_number_of_reads);
   return UNITY_END();
 }
