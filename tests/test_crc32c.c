@@ -11,8 +11,9 @@ static uint32_t reference_crc32c(uint32_t crc, const uint8_t *bytes, size_t len)
   crc = ~crc;
   for (size_t i = 0; i < len; i++) {
     crc ^= bytes[i];
-    for (int bit = 0; bit < 8; bit++)
+    for (int bit = 0; bit < 8; bit++) {
       crc = (crc & 1u) ? (crc >> 1) ^ 0x82F63B78u : crc >> 1;
+    }
   }
   return ~crc;
 }
@@ -24,8 +25,9 @@ static uint32_t next_random(void) {
 }
 
 static void fill_random(uint8_t *buffer, size_t len) {
-  for (size_t i = 0; i < len; i++)
+  for (size_t i = 0; i < len; i++) {
     buffer[i] = (uint8_t)next_random();
+  }
 }
 
 static void test_standard_check_value(void) {
@@ -59,17 +61,19 @@ static void test_erased_flash_verifies_only_at_four_bytes(void) {
   uint8_t erased[256];
   memset(erased, 0xFF, sizeof erased);
   for (size_t len = 0; len <= sizeof erased; len++) {
-    if (len == 4)
+    if (len == 4) {
       TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFFu, speiz_crc32c(0, erased, len));
-    else
+    } else {
       TEST_ASSERT_NOT_EQUAL_HEX32(0xFFFFFFFFu, speiz_crc32c(0, erased, len));
+    }
   }
 }
 
 static void test_zeroed_flash_verifies_only_when_empty(void) {
   uint8_t zeros[256] = {0};
-  for (size_t len = 1; len <= sizeof zeros; len++)
+  for (size_t len = 1; len <= sizeof zeros; len++) {
     TEST_ASSERT_NOT_EQUAL_HEX32(0u, speiz_crc32c(0, zeros, len));
+  }
 }
 
 static void test_continuing_gives_the_same_result_as_one_call(void) {

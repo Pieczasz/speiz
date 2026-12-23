@@ -16,32 +16,39 @@ static int resume(speiz_log_t *log) {
     speiz_chunk_state_t state;
     speiz_chunk_header_t header;
 
-    if (speiz_chunk_check(flash, log->ring.newest_block, off, &state, &header) != 0)
+    if (speiz_chunk_check(flash, log->ring.newest_block, off, &state, &header) != 0) {
       return -1;
-    if (state == SPEIZ_CHUNK_NONE)
+    }
+    if (state == SPEIZ_CHUNK_NONE) {
       break;
-    if (state == SPEIZ_CHUNK_VALID)
+    }
+    if (state == SPEIZ_CHUNK_VALID) {
       restarts = header.restarts;
-    else
+    } else {
       intact = false;
+    }
     off += speiz_chunk_size_on_flash(flash, header.payload_size);
   }
 
   log->boot_id += restarts;
-  if (!intact || restarts == UINT8_MAX || log->ring.newest_schema_hash != log->schema_hash)
+  if (!intact || restarts == UINT8_MAX || log->ring.newest_schema_hash != log->schema_hash) {
     return 0;
+  }
 
   bool erased;
-  if (speiz_flash_check_erased(flash, log->ring.newest_block, off, &erased) != 0)
+  if (speiz_flash_check_erased(flash, log->ring.newest_block, off, &erased) != 0) {
     return -1;
-  if (erased)
+  }
+  if (erased) {
     log->write_off = off;
+  }
   return 0;
 }
 
 int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema_hash) {
-  if (speiz_ring_scan(&log->ring, flash) != 0)
+  if (speiz_ring_scan(&log->ring, flash) != 0) {
     return -1;
+  }
   log->boot_id = log->ring.newest_boot_id + 1;
   log->schema_hash = schema_hash;
   log->write_off = flash->block_size;
@@ -57,10 +64,13 @@ static int start_block(speiz_log_t *log, uint64_t t_start) {
 
 static int write_chunk(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *chunk,
                        uint32_t size) {
-  header->restarts = (uint8_t)(log->boot_id - log->ring.newest_boot_id);
+  const speiz_ring_t *ring = &log->ring;
+
+  header->restarts = (uint8_t)(log->boot_id - ring->newest_boot_id);
   speiz_chunk_seal(chunk, header);
-  if (speiz_flash_write(log->ring.flash, log->ring.newest_block, log->write_off, chunk, size) != 0)
+  if (speiz_flash_write(ring->flash, ring->newest_block, log->write_off, chunk, size) != 0) {
     return 1;
+  }
   log->write_off += size;
   log->failed_blocks = 0;
   return 0;
@@ -70,8 +80,9 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
   const speiz_flash_t *flash = log->ring.flash;
 
   if (header->t_start > SPEIZ_CHUNK_MAX_TIME ||
-      !speiz_chunk_fits(flash, header->payload_size, flash->block_size - SPEIZ_BLOCK_HEADER_SIZE))
+      !speiz_chunk_fits(flash, header->payload_size, flash->block_size - SPEIZ_BLOCK_HEADER_SIZE)) {
     return -1;
+  }
 
   uint32_t used = SPEIZ_CHUNK_HEADER_SIZE + header->payload_size;
   uint32_t size = speiz_chunk_size_on_flash(flash, header->payload_size);
@@ -79,12 +90,15 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
 
   while (log->failed_blocks < SPEIZ_LOG_MAX_FAILED_BLOCKS) {
     int result = 0;
-    if (size > flash->block_size - log->write_off)
+    if (size > flash->block_size - log->write_off) {
       result = start_block(log, header->t_start);
-    if (result == 0)
+    }
+    if (result == 0) {
       result = write_chunk(log, header, chunk, size);
-    if (result <= 0)
+    }
+    if (result <= 0) {
       return result;
+    }
 
     log->write_off = flash->block_size;
     log->failed_blocks++;
@@ -101,8 +115,9 @@ static int enter_block(const speiz_log_t *log, speiz_log_cursor_t *cursor) {
   speiz_block_state_t state;
   speiz_block_header_t header;
 
-  if (speiz_ring_read_header(flash, cursor->block, &state, &header) != 0)
+  if (speiz_ring_read_header(flash, cursor->block, &state, &header) != 0) {
     return -1;
+  }
   /* A block that could not be erased keeps its old header, long after its neighbours moved on. */
   if (state == SPEIZ_BLOCK_VALID && (cursor->block == log->ring.oldest_block ||
                                      speiz_block_seq_newer(header.block_seq, cursor->block_seq))) {
@@ -123,20 +138,24 @@ static bool is_second_copy(const speiz_log_cursor_t *cursor, const speiz_log_ent
 int speiz_log_next(const speiz_log_t *log, speiz_log_cursor_t *cursor, speiz_log_entry_t *entry) {
   const speiz_flash_t *flash = log->ring.flash;
 
-  if (log->ring.empty)
+  if (log->ring.empty) {
     return 0;
+  }
 
   for (;;) {
     speiz_chunk_state_t state;
 
-    if (cursor->off == 0 && enter_block(log, cursor) != 0)
+    if (cursor->off == 0 && enter_block(log, cursor) != 0) {
       return -1;
-    if (speiz_chunk_check(flash, cursor->block, cursor->off, &state, &entry->header) != 0)
+    }
+    if (speiz_chunk_check(flash, cursor->block, cursor->off, &state, &entry->header) != 0) {
       return -1;
+    }
 
     if (state == SPEIZ_CHUNK_NONE) {
-      if (cursor->block == log->ring.newest_block)
+      if (cursor->block == log->ring.newest_block) {
         return 0;
+      }
       cursor->block = speiz_ring_block_after(&log->ring, cursor->block);
       cursor->off = 0;
       continue;

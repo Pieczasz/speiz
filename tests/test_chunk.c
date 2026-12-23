@@ -28,8 +28,9 @@ static const speiz_chunk_header_t EXAMPLE = {
 
 void setUp(void) {
   speiz_flash_ram_init(&ram, &flash, memory, BLOCK_SIZE, BLOCK_COUNT, 1);
-  for (uint32_t i = 0; i < PAYLOAD_SIZE; i++)
+  for (uint32_t i = 0; i < PAYLOAD_SIZE; i++) {
     chunk[SPEIZ_CHUNK_HEADER_SIZE + i] = (uint8_t)(i * 7);
+  }
   speiz_chunk_seal(chunk, &EXAMPLE);
 }
 void tearDown(void) {}
@@ -86,8 +87,9 @@ static void test_erased_and_zeroed_flash_hold_no_chunk(void) {
 }
 
 static void test_no_chunk_fits_at_the_end_of_a_block(void) {
-  for (uint32_t off = BLOCK_SIZE - SPEIZ_CHUNK_HEADER_SIZE; off <= BLOCK_SIZE; off++)
+  for (uint32_t off = BLOCK_SIZE - SPEIZ_CHUNK_HEADER_SIZE; off <= BLOCK_SIZE; off++) {
     TEST_ASSERT_EQUAL_INT(SPEIZ_CHUNK_NONE, check_at(off));
+  }
 }
 
 static void test_every_single_flipped_bit_is_noticed(void) {

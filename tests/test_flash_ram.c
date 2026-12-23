@@ -17,9 +17,11 @@ void tearDown(void) {}
 static int block_is_erased(uint32_t block) {
   uint8_t content[BLOCK_SIZE];
   TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, block, 0, content, BLOCK_SIZE));
-  for (uint32_t i = 0; i < BLOCK_SIZE; i++)
-    if (content[i] != 0xFF)
+  for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
+    if (content[i] != 0xFF) {
       return 0;
+    }
+  }
   return 1;
 }
 
@@ -30,8 +32,9 @@ static void test_init_copies_the_shape_into_the_contract(void) {
 }
 
 static void test_new_chip_is_erased(void) {
-  for (uint32_t block = 0; block < BLOCK_COUNT; block++)
+  for (uint32_t block = 0; block < BLOCK_COUNT; block++) {
     TEST_ASSERT_TRUE(block_is_erased(block));
+  }
 }
 
 static void test_programmed_data_reads_back(void) {
@@ -157,10 +160,12 @@ static void test_power_cut_stops_a_write_in_the_middle(void) {
 
   speiz_flash_ram_power_on(&ram);
   TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, 1, 0, stored, sizeof stored));
-  for (int i = 0; i < 12; i++)
+  for (int i = 0; i < 12; i++) {
     TEST_ASSERT_EQUAL_HEX8(0x00, stored[i]);
-  for (int i = 12; i < 16; i++)
+  }
+  for (int i = 12; i < 16; i++) {
     TEST_ASSERT_EQUAL_HEX8(0xFF, stored[i]);
+  }
 
   TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, 1, 12, data, 4));
 }
@@ -265,8 +270,9 @@ static void test_torn_erase_leaves_a_mix_of_old_and_erased_bits(void) {
   speiz_flash_ram_power_on(&ram);
 
   flash.read(flash.ctx, 1, 0, now, sizeof now);
-  for (uint32_t i = 0; i < BLOCK_SIZE; i++)
+  for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
     TEST_ASSERT_EQUAL_HEX8(0x0F, now[i] & 0x0F);
+  }
   TEST_ASSERT_FALSE(memcmp(old, now, sizeof now) == 0);
   TEST_ASSERT_FALSE(block_is_erased(1));
 }

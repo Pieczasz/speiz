@@ -39,16 +39,18 @@ static int append(uint32_t number) {
       .series = series_of(number),
       .codec = 5,
   };
-  for (uint32_t i = 0; i < header.payload_size; i++)
+  for (uint32_t i = 0; i < header.payload_size; i++) {
     chunk[SPEIZ_CHUNK_HEADER_SIZE + i] = payload_byte(number, i);
+  }
   return speiz_log_append(&log_, &header, chunk);
 }
 
 static void open_log(void) { TEST_ASSERT_EQUAL_INT(0, speiz_log_open(&log_, &flash, 0)); }
 
 static void append_ok(uint32_t from, uint32_t count) {
-  for (uint32_t number = from; number < from + count; number++)
+  for (uint32_t number = from; number < from + count; number++) {
     TEST_ASSERT_EQUAL_INT(0, append(number));
+  }
 }
 
 static uint32_t read_all(uint32_t *numbers) {
@@ -66,8 +68,9 @@ static uint32_t read_all(uint32_t *numbers) {
     TEST_ASSERT_EQUAL_UINT8(5, entry.header.codec);
     TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, entry.block, entry.payload_off, payload,
                                         entry.header.payload_size));
-    for (uint32_t i = 0; i < entry.header.payload_size; i++)
+    for (uint32_t i = 0; i < entry.header.payload_size; i++) {
       TEST_ASSERT_EQUAL_HEX8(payload_byte(number, i), payload[i]);
+    }
 
     TEST_ASSERT_LESS_THAN_UINT32(MAX_CHUNKS, count);
     numbers[count++] = number;
@@ -81,8 +84,9 @@ static uint32_t boots_of_all_chunks(uint32_t *boots) {
   speiz_log_cursor_t cursor = speiz_log_begin(&log_);
   speiz_log_entry_t entry;
   uint32_t count = 0;
-  while (speiz_log_next(&log_, &cursor, &entry) == 1)
+  while (speiz_log_next(&log_, &cursor, &entry) == 1) {
     boots[count++] = entry.boot_id;
+  }
   return count;
 }
 
@@ -90,8 +94,9 @@ static uint32_t chunks_in_block(uint32_t block) {
   speiz_log_cursor_t cursor = speiz_log_begin(&log_);
   speiz_log_entry_t entry;
   uint32_t count = 0;
-  while (speiz_log_next(&log_, &cursor, &entry) == 1)
+  while (speiz_log_next(&log_, &cursor, &entry) == 1) {
     count += entry.block == block;
+  }
   return count;
 }
 
@@ -105,8 +110,9 @@ static void test_several_series_come_back_in_order(void) {
   open_log();
   append_ok(1, 9);
   TEST_ASSERT_EQUAL_UINT32(9, read_all(numbers_after));
-  for (uint32_t i = 0; i < 9; i++)
+  for (uint32_t i = 0; i < 9; i++) {
     TEST_ASSERT_EQUAL_UINT32(i + 1, numbers_after[i]);
+  }
 }
 
 static void test_full_ring_keeps_the_newest_chunks(void) {
@@ -117,8 +123,9 @@ static void test_full_ring_keeps_the_newest_chunks(void) {
       TEST_ASSERT_EQUAL_INT(0, append(number));
       uint32_t count = read_all(numbers_after);
       TEST_ASSERT_GREATER_OR_EQUAL_UINT32(number < 6 ? number : 6, count);
-      for (uint32_t i = 0; i < count; i++)
+      for (uint32_t i = 0; i < count; i++) {
         TEST_ASSERT_EQUAL_UINT32(number - count + 1 + i, numbers_after[i]);
+      }
     }
   }
 }
@@ -229,11 +236,13 @@ static void cut_power_during_append(uint32_t filled, uint16_t prog_size, bool re
     bool given_up = log_.ring.oldest_block != oldest_block;
     uint32_t lost = (reopen ? erased : given_up) ? in_next_block : 0;
     speiz_flash_ram_power_on(&ram);
-    if (result == 0)
+    if (result == 0) {
       return;
+    }
 
-    if (reopen)
+    if (reopen) {
       open_log();
+    }
     uint32_t after = read_all(numbers_after);
     TEST_ASSERT_EQUAL_UINT32(before - lost, after);
     TEST_ASSERT_EQUAL_UINT32_ARRAY(numbers_before + lost, numbers_after, after ? after : 1);
@@ -286,8 +295,9 @@ static void test_reading_continues_after_a_read_error(void) {
       count++;
     }
     TEST_ASSERT_EQUAL_UINT32(expected, count);
-    if (!failed)
+    if (!failed) {
       break;
+    }
     errors++;
   }
   TEST_ASSERT_GREATER_THAN_UINT32(expected, errors);
@@ -351,8 +361,9 @@ static void test_broken_connection_does_not_erase_the_history(void) {
   TEST_ASSERT_EQUAL_INT(-1, append(21));
   TEST_ASSERT_LESS_OR_EQUAL_UINT32(erase_calls + SPEIZ_LOG_MAX_FAILED_BLOCKS, ram.erase_calls);
   erase_calls = ram.erase_calls;
-  for (uint32_t i = 0; i < 50; i++)
+  for (uint32_t i = 0; i < 50; i++) {
     TEST_ASSERT_EQUAL_INT(-1, append(21));
+  }
   TEST_ASSERT_EQUAL_UINT32(erase_calls, ram.erase_calls);
   TEST_ASSERT_GREATER_THAN_UINT32(0, read_all(numbers_after));
 
@@ -483,8 +494,9 @@ static void test_opening_reports_every_read_error(void) {
   uint32_t errors = 0;
   for (;; errors++) {
     speiz_flash_ram_fail_read_after(&ram, errors);
-    if (speiz_log_open(&log_, &flash, 0) == 0)
+    if (speiz_log_open(&log_, &flash, 0) == 0) {
       break;
+    }
   }
   TEST_ASSERT_GREATER_THAN_UINT32(BLOCK_COUNT + 3, errors);
   TEST_ASSERT_EQUAL_UINT32(end, log_.write_off);
@@ -518,8 +530,9 @@ static int (*ram_erase)(void *ctx, uint32_t block);
 static uint32_t block_being_erased;
 
 static int remember_erase(void *ctx, uint32_t block) {
-  if (ram.powered)
+  if (ram.powered) {
     block_being_erased = block;
+  }
   return ram_erase(ctx, block);
 }
 
@@ -527,8 +540,9 @@ static uint32_t read_numbers_and_blocks(uint32_t *numbers, uint32_t *blocks) {
   speiz_log_cursor_t cursor = speiz_log_begin(&log_);
   speiz_log_entry_t entry;
   uint32_t count = 0;
-  while (speiz_log_next(&log_, &cursor, &entry) == 1)
+  while (speiz_log_next(&log_, &cursor, &entry) == 1) {
     blocks[count++] = entry.block;
+  }
   TEST_ASSERT_EQUAL_UINT32(count, read_all(numbers));
   return count;
 }
@@ -557,13 +571,16 @@ static void cut_power_many_times_in_a_row(uint16_t prog_size, uint32_t seed) {
     uint32_t after = read_all(numbers_after);
     uint32_t found = 0;
     for (uint32_t i = 0; i < before; i++) {
-      while (found < after && numbers_after[found] < numbers_before[i])
+      while (found < after && numbers_after[found] < numbers_before[i]) {
         found++;
-      if (blocks[i] != block_being_erased)
+      }
+      if (blocks[i] != block_being_erased) {
         TEST_ASSERT_TRUE(found < after && numbers_after[found] == numbers_before[i]);
+      }
     }
-    for (uint32_t i = 1; i < after; i++)
+    for (uint32_t i = 1; i < after; i++) {
       TEST_ASSERT_GREATER_THAN_UINT32(numbers_after[i - 1], numbers_after[i]);
+    }
   }
 }
 

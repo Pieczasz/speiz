@@ -8,9 +8,11 @@
 #define ERASED_BYTE 0xFFu
 
 static inline bool is_erased(const uint8_t *bytes, uint32_t len) {
-  for (uint32_t i = 0; i < len; i++)
-    if (bytes[i] != ERASED_BYTE)
+  for (uint32_t i = 0; i < len; i++) {
+    if (bytes[i] != ERASED_BYTE) {
       return false;
+    }
+  }
   return true;
 }
 
