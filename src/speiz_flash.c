@@ -3,11 +3,11 @@
 
 #include <string.h>
 
-#define COMPARE_BUFFER_SIZE 32u
+#define BUFFER_SIZE 32u
 
 int speiz_flash_write(const speiz_flash_t *flash, uint32_t block, uint32_t off, const uint8_t *data,
                       uint32_t len) {
-  uint8_t stored[COMPARE_BUFFER_SIZE];
+  uint8_t stored[BUFFER_SIZE];
 
   if (flash->prog(flash->ctx, block, off, data, len) != 0)
     return -1;
@@ -21,4 +21,20 @@ int speiz_flash_write(const speiz_flash_t *flash, uint32_t block, uint32_t off, 
     len -= part;
   }
   return 0;
+}
+
+int speiz_flash_is_erased(const speiz_flash_t *flash, uint32_t block, uint32_t off) {
+  uint8_t stored[BUFFER_SIZE];
+
+  while (off < flash->block_size) {
+    uint32_t left = flash->block_size - off;
+    uint32_t part = left < sizeof stored ? left : sizeof stored;
+    if (flash->read(flash->ctx, block, off, stored, part) != 0)
+      return -1;
+    for (uint32_t i = 0; i < part; i++)
+      if (stored[i] != 0xFF)
+        return 0;
+    off += part;
+  }
+  return 1;
 }

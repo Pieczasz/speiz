@@ -21,6 +21,7 @@ typedef struct speiz_log_cursor {
   uint32_t boot_id;
   uint32_t block_seq;
   uint32_t last_crc;
+  uint32_t last_boot_id;
 } speiz_log_cursor_t;
 
 typedef struct speiz_log_entry {
@@ -30,8 +31,8 @@ typedef struct speiz_log_entry {
   uint32_t payload_off;
 } speiz_log_entry_t;
 
-/* The first append after opening starts a new block, so a chunk that was cut off by a power failure
- * is always the last one in its block. */
+/* Continues the newest block only if every chunk in it is valid and the rest is erased, so a chunk
+ * that was cut off by a power failure is always the last one in its block. */
 int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema_hash);
 
 /* `chunk` holds SPEIZ_CHUNK_HEADER_SIZE free bytes, the payload, and room to round the size up to a

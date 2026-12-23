@@ -11,6 +11,7 @@ typedef struct speiz_ring {
   uint32_t oldest_block;
   uint32_t newest_block;
   uint32_t newest_boot_id;
+  uint32_t newest_schema_hash;
   uint32_t next_block;
   uint32_t next_seq;
   bool empty;

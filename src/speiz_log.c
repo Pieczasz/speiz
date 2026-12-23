@@ -5,6 +5,37 @@
 
 #include <string.h>
 
+static int resume(speiz_log_t *log) {
+  const speiz_flash_t *flash = log->ring.flash;
+  uint32_t off = SPEIZ_BLOCK_HEADER_SIZE;
+  uint8_t restarts = 0;
+  bool intact = true;
+
+  for (;;) {
+    speiz_chunk_state_t state;
+    speiz_chunk_header_t header;
+
+    if (speiz_chunk_check(flash, log->ring.newest_block, off, &state, &header) != 0)
+      return -1;
+    if (state == SPEIZ_CHUNK_NONE)
+      break;
+    if (state == SPEIZ_CHUNK_VALID)
+      restarts = header.restarts;
+    else
+      intact = false;
+    off += speiz_chunk_size_on_flash(flash, header.payload_size);
+  }
+
+  log->boot_id += restarts;
+  if (!intact || restarts == UINT8_MAX || log->ring.newest_schema_hash != log->schema_hash)
+    return 0;
+
+  int erased = speiz_flash_is_erased(flash, log->ring.newest_block, off);
+  if (erased == 1)
+    log->write_off = off;
+  return erased < 0 ? -1 : 0;
+}
+
 int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema_hash) {
   if (speiz_ring_scan(&log->ring, flash) != 0)
     return -1;
@@ -12,7 +43,7 @@ int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema
   log->schema_hash = schema_hash;
   log->write_off = flash->block_size;
   log->failed_blocks = 0;
-  return 0;
+  return log->ring.empty ? 0 : resume(log);
 }
 
 int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *chunk) {
@@ -100,9 +131,11 @@ int speiz_log_next(const speiz_log_t *log, speiz_log_cursor_t *cursor, speiz_log
     uint32_t chunk_off = cursor->off;
     cursor->off += speiz_chunk_size_on_flash(flash, entry->header.payload_size);
     /* A chunk whose write looked wrong is saved again, so it can be on the flash twice in a row. */
-    if (state == SPEIZ_CHUNK_VALID && entry->header.content_crc != cursor->last_crc) {
+    entry->boot_id = cursor->boot_id + entry->header.restarts;
+    if (state == SPEIZ_CHUNK_VALID &&
+        (entry->header.content_crc != cursor->last_crc || entry->boot_id != cursor->last_boot_id)) {
       cursor->last_crc = entry->header.content_crc;
-      entry->boot_id = cursor->boot_id + entry->header.restarts;
+      cursor->last_boot_id = entry->boot_id;
       entry->block = cursor->block;
       entry->payload_off = chunk_off + SPEIZ_CHUNK_HEADER_SIZE;
       return 1;

@@ -62,11 +62,30 @@ static void test_failed_read_back_is_an_error(void) {
   }
 }
 
+static void test_every_byte_up_to_the_end_must_be_erased(void) {
+  for (uint32_t used = 0; used < BLOCK_SIZE; used++) {
+    setUp();
+    memory[BLOCK_SIZE + used] = 0xFE;
+    for (uint32_t off = 0; off <= BLOCK_SIZE; off++)
+      TEST_ASSERT_EQUAL_INT(off > used, speiz_flash_is_erased(&flash, 1, off));
+    TEST_ASSERT_EQUAL_INT(1, speiz_flash_is_erased(&flash, 0, 0));
+  }
+}
+
+static void test_read_error_is_not_mistaken_for_erased(void) {
+  for (uint32_t reads = 0; reads < BLOCK_SIZE / 32; reads++) {
+    speiz_flash_ram_fail_read_after(&ram, reads);
+    TEST_ASSERT_EQUAL_INT(-1, speiz_flash_is_erased(&flash, 1, 0));
+  }
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_correct_write_is_accepted);
   RUN_TEST(test_wrong_byte_is_noticed_anywhere);
   RUN_TEST(test_reported_error_counts_even_if_the_bytes_look_right);
   RUN_TEST(test_failed_read_back_is_an_error);
+  RUN_TEST(test_every_byte_up_to_the_end_must_be_erased);
+  RUN_TEST(test_read_error_is_not_mistaken_for_erased);
   return UNITY_END();
 }

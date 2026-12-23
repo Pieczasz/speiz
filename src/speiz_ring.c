@@ -26,6 +26,7 @@ static void set_newest(speiz_ring_t *ring, uint32_t block, const speiz_block_hea
   ring->empty = false;
   ring->newest_block = block;
   ring->newest_boot_id = header->boot_id;
+  ring->newest_schema_hash = header->schema_hash;
   ring->next_block = speiz_ring_block_after(ring, block);
   ring->next_seq = header->block_seq + 1;
 }
