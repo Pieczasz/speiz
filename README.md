@@ -4,7 +4,21 @@ A small C99 library that keeps compressed sensor history in a crash-safe ring on
 flash, until the device can upload it. No heap, no operating system, a few kilobytes of code.
 
 **Status: early development, not usable yet.** Chunks of data from several series can be stored in
-a ring of flash blocks and read back after a power cut. Compression and the public API come next.
+a ring of flash blocks and read back after a power cut, also when a flash block wears out.
+Compression and the public API come next.
+
+## Who it is for
+
+Battery-powered or remote devices that take readings every few seconds or minutes, are often
+offline, and must not lose their history when the power fails.
+
+Good to know before you plan around it:
+
+- Everything has been tested in simulation only, not yet on a real chip.
+- It is not meant for very fast recording: erasing a flash block pauses saving.
+- Values are 32-bit integers. Store 21.57 °C as 2157.
+- The checksums catch accidents, not tampering. Anyone who can reach the flash can read and change
+  the data.
 
 ## Build and test
 
