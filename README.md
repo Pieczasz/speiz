@@ -3,14 +3,15 @@
 A small C99 library that keeps compressed sensor history in a crash-safe ring on microcontroller
 flash, until the device can upload it. No heap, no operating system, a few kilobytes of code.
 
-**Status: early development, not usable yet.** The checksum, the block header and a fake flash chip
-for tests exist. The ring, recovery and compression come next.
+**Status: early development, not usable yet.** The checksum, the ring of flash blocks and a fake
+flash chip for tests exist. Storing samples, compression and reading them back come next.
 
 ## Build and test
 
 ```sh
 make test           # build and run every tests/test_*.c with ASan and UBSan
 make                # build build/libspeiz.a
+make test-m0        # run the same tests on a simulated Cortex-M0 board (needs QEMU)
 make size           # cross-compile for Cortex-M0+ and check the 8 KB flash budget
 make check-symbols  # fail if the library references malloc, printf and friends
 make format         # clang-format the sources
@@ -22,6 +23,7 @@ Needs `gcc` or `clang`, GNU `make` and `clang-format`. `make size` also needs th
 
 ```sh
 sudo dnf install arm-none-eabi-gcc-cs arm-none-eabi-newlib          # Fedora
+sudo dnf install qemu-system-arm-core                               # Fedora, for make test-m0
 sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi          # Debian, Ubuntu
 ```
 

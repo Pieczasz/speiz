@@ -12,6 +12,7 @@ NM           ?= nm
 ARM_CC       ?= arm-none-eabi-gcc
 ARM_SIZE     ?= $(patsubst %gcc,%size,$(ARM_CC))
 CLANG_FORMAT ?= clang-format
+QEMU         ?= qemu-system-arm
 
 # Flash budget for the library on Cortex-M0+, in bytes (.text + .data of the object files).
 SIZE_BUDGET  ?= 8192
@@ -42,18 +43,20 @@ endif
 LIB_SRC  := $(wildcard src/*.c src/*/*.c)
 PORT_SRC := $(wildcard port/*.c)
 TEST_SRC := $(wildcard tests/test_*.c)
-FMT_SRC  := $(wildcard include/*.h src/*.[ch] src/*/*.[ch] port/*.[ch] tests/*.[ch])
+FMT_SRC  := $(wildcard include/*.h src/*.[ch] src/*/*.[ch] port/*.[ch] port/*/*.[ch] tests/*.[ch])
 
 L := $(BUILD)/lib
 T := $(BUILD)/test
 A := $(BUILD)/m0
+Q := $(BUILD)/qemu
 
 L_OBJ := $(LIB_SRC:%.c=$(L)/%.o)
 T_OBJ := $(LIB_SRC:%.c=$(T)/%.o) $(PORT_SRC:%.c=$(T)/%.o)
 A_OBJ := $(LIB_SRC:%.c=$(A)/%.o)
 T_BIN := $(TEST_SRC:tests/%.c=$(T)/%)
+Q_RUN := $(TEST_SRC:tests/%.c=$(Q)/%.run)
 
-.PHONY: all lib test size check-symbols format format-check ci clean help
+.PHONY: all lib test test-m0 $(Q_RUN) size check-symbols format format-check ci clean help
 .DEFAULT_GOAL := all
 # Keep object files between runs instead of deleting them as intermediates.
 .SECONDARY:
@@ -96,6 +99,20 @@ $(T)/tests/unity/unity.o: tests/unity/unity.c
 $(T)/tests/%.o: tests/%.c
 	@mkdir -p $(@D)
 	$(CC) $(STD) $(TESTWARN) -O1 -g $(SAN) -Iinclude -Isrc -Iport -Itests/unity -MMD -MP -c $< -o $@
+
+# ---------------------------------------------------------------- tests on a simulated Cortex-M0
+test-m0: $(Q_RUN) ## Run the tests on a simulated Cortex-M0 board (QEMU, 256 KB flash, 16 KB RAM)
+
+$(Q_RUN): $(Q)/%.run: $(Q)/%.elf
+	@timeout 60 $(QEMU) -M microbit -nographic -monitor none -serial none \
+	  -semihosting-config enable=on,target=native -kernel $< </dev/null
+
+$(Q)/%.elf: tests/%.c tests/unity/unity.c $(LIB_SRC) $(PORT_SRC) port/qemu/startup.c port/qemu/microbit.ld \
+            $(wildcard include/*.h src/*.h port/*.h)
+	@mkdir -p $(@D)
+	$(ARM_CC) $(STD) $(TESTWARN) -mcpu=cortex-m0 -mthumb -Os -ffunction-sections -fdata-sections \
+	  -DUNITY_SUPPORT_64 -Iinclude -Isrc -Iport -Itests/unity --specs=nano.specs --specs=rdimon.specs \
+	  -nostartfiles -Wl,--gc-sections -T port/qemu/microbit.ld $(filter %.c,$^) -o $@
 
 # ---------------------------------------------------------------- Cortex-M0+ size budget
 size: $(A_OBJ) ## Cross-compile for Cortex-M0+ at -Os and check the flash budget (SIZE_BUDGET=8192)
