@@ -16,6 +16,7 @@ Good to know before you plan around it:
 
 - Everything has been tested in simulation only, not yet on a real chip.
 - It is not meant for very fast recording: erasing a flash block pauses saving.
+- It works from C and C++. Include `speiz.h`, and compile the `.c` files as C.
 - Values are 32-bit integers. Store 21.57 °C as 2157.
 - The checksums catch accidents, not tampering. Anyone who can reach the flash can read and change
   the data.
@@ -26,6 +27,7 @@ Good to know before you plan around it:
 make test           # build and run every tests/test_*.c with ASan and UBSan
 make                # build build/libspeiz.a
 make test-m0        # run the same tests on a simulated Cortex-M0 board (needs QEMU)
+make test-cpp       # check that a C++ program can use the library
 make coverage       # fail below 100% line, branch and MC/DC coverage (needs GCC 14 or newer)
 make size           # cross-compile for Cortex-M0+ and check the 8 KB flash budget
 make check-symbols  # fail if the library references malloc, printf and friends
@@ -34,7 +36,8 @@ make ci             # everything the GitHub workflow runs
 make help
 ```
 
-Needs `gcc` or `clang`, GNU `make` and `clang-format`. `make size` also needs the Arm toolchain:
+Needs `gcc` or `clang`, GNU `make` and `clang-format`. `make test-cpp` needs a C++ compiler (`gcc-c++`
+on Fedora, `g++` on Debian and Ubuntu). `make size` also needs the Arm toolchain:
 
 ```sh
 sudo dnf install arm-none-eabi-gcc-cs arm-none-eabi-newlib          # Fedora

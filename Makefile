@@ -7,6 +7,7 @@
 
 BUILD        ?= build
 CC           ?= cc
+CXX          ?= c++
 AR           ?= ar
 NM           ?= nm
 ARM_CC       ?= arm-none-eabi-gcc
@@ -43,7 +44,7 @@ endif
 LIB_SRC  := $(wildcard src/*.c src/*/*.c)
 PORT_SRC := $(wildcard port/*.c)
 TEST_SRC := $(wildcard tests/test_*.c)
-FMT_SRC  := $(wildcard include/*.h src/*.[ch] src/*/*.[ch] port/*.[ch] port/*/*.[ch] tests/*.[ch])
+FMT_SRC  := $(wildcard include/*.h src/*.[ch] src/*/*.[ch] port/*.[ch] port/*/*.[ch] tests/*.[ch] tests/cpp/*.cpp)
 
 L := $(BUILD)/lib
 T := $(BUILD)/test
@@ -56,7 +57,7 @@ A_OBJ := $(LIB_SRC:%.c=$(A)/%.o)
 T_BIN := $(TEST_SRC:tests/%.c=$(T)/%)
 Q_RUN := $(TEST_SRC:tests/%.c=$(Q)/%.run)
 
-.PHONY: all lib test test-m0 $(Q_RUN) coverage size check-symbols format format-check ci clean help
+.PHONY: all lib test test-cpp test-m0 $(Q_RUN) coverage size check-symbols format format-check ci clean help
 .DEFAULT_GOAL := all
 # Keep object files between runs instead of deleting them as intermediates.
 .SECONDARY:
@@ -99,6 +100,16 @@ $(T)/tests/unity/unity.o: tests/unity/unity.c
 $(T)/tests/%.o: tests/%.c
 	@mkdir -p $(@D)
 	$(CC) $(STD) $(TESTWARN) -O1 -g $(SAN) -Iinclude -Isrc -Iport -Itests/unity -MMD -MP -c $< -o $@
+
+# ---------------------------------------------------------------- C++
+# C++11 is the oldest standard that Arduino cores use. Firmware is often built without exceptions.
+test-cpp: $(BUILD)/libspeiz.a ## Check that a C++ program can use the library
+	@mkdir -p $(BUILD)/cpp
+	@for std in c++11 c++20; do \
+	  $(CXX) -std=$$std -Wall -Wextra -Wpedantic -Werror -fno-exceptions -fno-rtti -Iinclude \
+	    tests/cpp/use_speiz.cpp $< -o $(BUILD)/cpp/use_speiz && $(BUILD)/cpp/use_speiz || exit 1; \
+	  echo "works from $$std"; \
+	done
 
 # ---------------------------------------------------------------- coverage (needs GCC 14 or newer)
 coverage: ## Fail unless the tests reach 100% line, branch and MC/DC coverage of src/
@@ -143,7 +154,7 @@ format: ## Reformat the sources with clang-format
 format-check: ## Fail if a source file is not formatted
 	$(CLANG_FORMAT) --dry-run --Werror $(FMT_SRC)
 
-ci: format-check test check-symbols size ## Everything the GitHub workflow runs
+ci: format-check test test-cpp check-symbols size ## Everything the GitHub workflow runs
 
 clean: ## Remove the build directory
 	rm -rf $(BUILD)
