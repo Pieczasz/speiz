@@ -39,6 +39,18 @@ jobs:
       - name: Build for Cortex-M0+ and check the budget
         run: make size
 
+  simulator:
+    name: Tests on a simulated Cortex-M0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the Arm toolchain and QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-system-arm
+      - name: Run the tests
+        run: make -k test-m0
+
   cmake:
     name: CMake package builds
     runs-on: ubuntu-latest
