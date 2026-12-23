@@ -1,0 +1,108 @@
+/* SPDX-License-Identifier: MIT */
+#include "flash_ram.h"
+
+#include <string.h>
+
+static uint8_t *block_start(const speiz_flash_ram_t *ram, uint32_t block) {
+  return ram->mem + (size_t)block * ram->block_size;
+}
+
+static bool in_range(const speiz_flash_ram_t *ram, uint32_t block, uint32_t off, uint32_t len) {
+  return block < ram->block_count && off <= ram->block_size && len <= ram->block_size - off;
+}
+
+static bool is_erased(const uint8_t *bytes, uint32_t len) {
+  for (uint32_t i = 0; i < len; i++)
+    if (bytes[i] != 0xFF)
+      return false;
+  return true;
+}
+
+static bool power_survives_one_unit(speiz_flash_ram_t *ram) {
+  if (ram->cut_armed) {
+    if (ram->units_until_cut == 0) {
+      ram->powered = false;
+      ram->cut_armed = false;
+      return false;
+    }
+    ram->units_until_cut--;
+  }
+  return true;
+}
+
+static int ram_read(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t len) {
+  const speiz_flash_ram_t *ram = ctx;
+
+  if (!ram->powered || !in_range(ram, block, off, len))
+    return -1;
+  memcpy(buf, block_start(ram, block) + off, len);
+  return 0;
+}
+
+static int ram_prog(void *ctx, uint32_t block, uint32_t off, const void *buf, uint32_t len) {
+  speiz_flash_ram_t *ram = ctx;
+  const uint8_t *data = buf;
+
+  if (!ram->powered || !in_range(ram, block, off, len))
+    return -1;
+  if (off % ram->prog_size != 0 || len % ram->prog_size != 0)
+    return -1;
+
+  uint8_t *target = block_start(ram, block) + off;
+  if (ram->strict && !is_erased(target, len))
+    return -1;
+
+  ram->prog_calls++;
+  for (uint32_t unit = 0; unit < len; unit += ram->prog_size) {
+    if (!power_survives_one_unit(ram))
+      return -1;
+    for (uint32_t i = unit; i < unit + ram->prog_size; i++)
+      target[i] &= data[i]; /* NOR flash can only turn 1 bits into 0 bits */
+    ram->prog_bytes += ram->prog_size;
+  }
+  return 0;
+}
+
+static int ram_erase(void *ctx, uint32_t block) {
+  speiz_flash_ram_t *ram = ctx;
+
+  if (!ram->powered || block >= ram->block_count)
+    return -1;
+  if (!power_survives_one_unit(ram))
+    return -1;
+  memset(block_start(ram, block), 0xFF, ram->block_size);
+  ram->erase_calls++;
+  return 0;
+}
+
+void speiz_flash_ram_init(speiz_flash_ram_t *ram, speiz_flash_t *flash, uint8_t *mem,
+                          uint32_t block_size, uint32_t block_count, uint16_t prog_size) {
+  memset(ram, 0, sizeof *ram);
+  ram->mem = mem;
+  ram->block_size = block_size;
+  ram->block_count = block_count;
+  ram->prog_size = prog_size;
+  ram->powered = true;
+
+  flash->ctx = ram;
+  flash->block_size = block_size;
+  flash->block_count = block_count;
+  flash->prog_size = prog_size;
+  flash->read = ram_read;
+  flash->prog = ram_prog;
+  flash->erase = ram_erase;
+
+  for (uint32_t block = 0; block < block_count; block++)
+    ram_erase(ram, block);
+  ram->erase_calls = 0;
+}
+
+void speiz_flash_ram_cut_power_after(speiz_flash_ram_t *ram, uint32_t units) {
+  ram->cut_armed = true;
+  ram->units_until_cut = units;
+}
+
+void speiz_flash_ram_power_on(speiz_flash_ram_t *ram) {
+  ram->powered = true;
+  ram->cut_armed = false;
+}
