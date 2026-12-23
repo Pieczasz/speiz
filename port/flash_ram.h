@@ -28,6 +28,7 @@ typedef struct speiz_flash_ram {
   bool powered;
   bool cut_armed;
   uint32_t units_until_cut;
+  uint32_t tear_random; /* 0 when a cut leaves the unit in progress untouched */
 
   bool read_error_armed;
   uint32_t reads_until_error;
@@ -41,6 +42,10 @@ void speiz_flash_ram_init(speiz_flash_ram_t *ram, speiz_flash_t *flash, uint8_t 
 
 /* One program unit or one block erase counts as one unit of work. */
 void speiz_flash_ram_cut_power_after(speiz_flash_ram_t *ram, uint32_t units);
+
+/* From now on a cut leaves the unit or block in progress half finished, with random bits changed.
+ */
+void speiz_flash_ram_tear_on_cut(speiz_flash_ram_t *ram, uint32_t seed);
 
 void speiz_flash_ram_power_on(speiz_flash_ram_t *ram);
 

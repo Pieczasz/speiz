@@ -235,6 +235,42 @@ static void test_other_blocks_keep_working_next_to_a_broken_one(void) {
   }
 }
 
+static void test_torn_write_changes_only_the_unit_in_progress(void) {
+  const uint8_t data[16] = {0};
+  uint8_t before[BLOCK_SIZE], after[BLOCK_SIZE];
+
+  ram.prog_size = 8;
+  memset(before, 0xFF, sizeof before);
+  memset(before, 0x00, 8);
+  speiz_flash_ram_tear_on_cut(&ram, 1);
+  speiz_flash_ram_cut_power_after(&ram, 1);
+  TEST_ASSERT_EQUAL_INT(-1, flash.prog(flash.ctx, 0, 0, data, sizeof data));
+  speiz_flash_ram_power_on(&ram);
+
+  flash.read(flash.ctx, 0, 0, after, sizeof after);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(before, after, 8);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(before + 16, after + 16, BLOCK_SIZE - 16);
+  TEST_ASSERT_FALSE(memcmp(after + 8, before + 8, 8) == 0);
+  TEST_ASSERT_FALSE(memcmp(after + 8, data, 8) == 0);
+}
+
+static void test_torn_erase_leaves_a_mix_of_old_and_erased_bits(void) {
+  uint8_t old[BLOCK_SIZE], now[BLOCK_SIZE];
+
+  memset(old, 0x0F, sizeof old);
+  flash.prog(flash.ctx, 1, 0, old, sizeof old);
+  speiz_flash_ram_tear_on_cut(&ram, 1);
+  speiz_flash_ram_cut_power_after(&ram, 0);
+  TEST_ASSERT_EQUAL_INT(-1, flash.erase(flash.ctx, 1));
+  speiz_flash_ram_power_on(&ram);
+
+  flash.read(flash.ctx, 1, 0, now, sizeof now);
+  for (uint32_t i = 0; i < BLOCK_SIZE; i++)
+    TEST_ASSERT_EQUAL_HEX8(0x0F, now[i] & 0x0F);
+  TEST_ASSERT_FALSE(memcmp(old, now, sizeof now) == 0);
+  TEST_ASSERT_FALSE(block_is_erased(1));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_init_copies_the_shape_into_the_contract);
@@ -251,6 +287,8 @@ int main(void) {
   RUN_TEST(test_power_cut_stops_a_write_in_the_middle);
   RUN_TEST(test_power_cut_counts_across_several_writes);
   RUN_TEST(test_power_cut_during_an_erase_leaves_the_block_as_it_was);
+  RUN_TEST(test_torn_write_changes_only_the_unit_in_progress);
+  RUN_TEST(test_torn_erase_leaves_a_mix_of_old_and_erased_bits);
   RUN_TEST(test_one_read_fails_after_the_given_number_of_reads);
   RUN_TEST(test_broken_block_fails_in_the_chosen_way);
   RUN_TEST(test_other_blocks_keep_working_next_to_a_broken_one);

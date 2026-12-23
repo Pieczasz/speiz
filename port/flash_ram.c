@@ -30,6 +30,27 @@ static bool power_survives_one_unit(speiz_flash_ram_t *ram) {
   return true;
 }
 
+static uint8_t random_byte(speiz_flash_ram_t *ram) {
+  ram->tear_random ^= ram->tear_random << 13;
+  ram->tear_random ^= ram->tear_random >> 17;
+  ram->tear_random ^= ram->tear_random << 5;
+  return (uint8_t)(ram->tear_random >> 11);
+}
+
+static void prog_half(speiz_flash_ram_t *ram, uint8_t *target, const uint8_t *data) {
+  if (ram->tear_random == 0)
+    return;
+  for (uint32_t i = 0; i < ram->prog_size; i++)
+    target[i] &= (uint8_t)(data[i] | random_byte(ram));
+}
+
+static void erase_half(speiz_flash_ram_t *ram, uint8_t *target) {
+  if (ram->tear_random == 0)
+    return;
+  for (uint32_t i = 0; i < ram->block_size; i++)
+    target[i] |= random_byte(ram);
+}
+
 static bool read_fails(speiz_flash_ram_t *ram) {
   if (!ram->read_error_armed)
     return false;
@@ -71,8 +92,10 @@ static int ram_prog(void *ctx, uint32_t block, uint32_t off, const void *buf, ui
 
   ram->prog_calls++;
   for (uint32_t unit = 0; unit < len; unit += ram->prog_size) {
-    if (!power_survives_one_unit(ram))
+    if (!power_survives_one_unit(ram)) {
+      prog_half(ram, target + unit, data + unit);
       return -1;
+    }
     for (uint32_t i = unit; i < unit + ram->prog_size; i++)
       target[i] &= data[i]; /* NOR flash can only turn 1 bits into 0 bits */
     ram->prog_bytes += ram->prog_size;
@@ -91,8 +114,10 @@ static int ram_erase(void *ctx, uint32_t block) {
     return -1;
   if (has_fault(ram, block, SPEIZ_FLASH_RAM_ERASE_DOES_NOTHING))
     return 0;
-  if (!power_survives_one_unit(ram))
+  if (!power_survives_one_unit(ram)) {
+    erase_half(ram, block_start(ram, block));
     return -1;
+  }
   memset(block_start(ram, block), 0xFF, ram->block_size);
   ram->erase_calls++;
   return 0;
@@ -124,6 +149,8 @@ void speiz_flash_ram_cut_power_after(speiz_flash_ram_t *ram, uint32_t units) {
   ram->cut_armed = true;
   ram->units_until_cut = units;
 }
+
+void speiz_flash_ram_tear_on_cut(speiz_flash_ram_t *ram, uint32_t seed) { ram->tear_random = seed; }
 
 void speiz_flash_ram_power_on(speiz_flash_ram_t *ram) {
   ram->powered = true;
