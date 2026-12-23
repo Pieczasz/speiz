@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Host tests (${{ matrix.cc }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and run the tests with ASan and UBSan
+        run: make test CC=${{ matrix.cc }}
+      - name: Check that the library uses no heap and no stdio
+        run: make check-symbols CC=${{ matrix.cc }}
+
+  size:
+    name: Cortex-M0+ size budget
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the Arm toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi
+      - name: Build for Cortex-M0+ and check the budget
+        run: make size
+
+  cmake:
+    name: CMake package builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cmake -S . -B build/cmake -DCMAKE_BUILD_TYPE=MinSizeRel
+      - run: cmake --build build/cmake
+
+  format:
+    name: Formatting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: clang-format --version
+      - run: make format-check
