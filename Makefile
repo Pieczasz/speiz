@@ -56,7 +56,7 @@ A_OBJ := $(LIB_SRC:%.c=$(A)/%.o)
 T_BIN := $(TEST_SRC:tests/%.c=$(T)/%)
 Q_RUN := $(TEST_SRC:tests/%.c=$(Q)/%.run)
 
-.PHONY: all lib test test-m0 $(Q_RUN) size check-symbols format format-check ci clean help
+.PHONY: all lib test test-m0 $(Q_RUN) coverage size check-symbols format format-check ci clean help
 .DEFAULT_GOAL := all
 # Keep object files between runs instead of deleting them as intermediates.
 .SECONDARY:
@@ -99,6 +99,10 @@ $(T)/tests/unity/unity.o: tests/unity/unity.c
 $(T)/tests/%.o: tests/%.c
 	@mkdir -p $(@D)
 	$(CC) $(STD) $(TESTWARN) -O1 -g $(SAN) -Iinclude -Isrc -Iport -Itests/unity -MMD -MP -c $< -o $@
+
+# ---------------------------------------------------------------- coverage (needs GCC 14 or newer)
+coverage: ## Fail unless the tests reach 100% line, branch and MC/DC coverage of src/
+	@sh tools/coverage.sh $(BUILD)/coverage
 
 # ---------------------------------------------------------------- tests on a simulated Cortex-M0
 test-m0: $(Q_RUN) ## Run the tests on a simulated Cortex-M0 board (QEMU, 256 KB flash, 16 KB RAM)

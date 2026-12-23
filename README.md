@@ -12,6 +12,7 @@ a ring of flash blocks and read back after a power cut. Compression and the publ
 make test           # build and run every tests/test_*.c with ASan and UBSan
 make                # build build/libspeiz.a
 make test-m0        # run the same tests on a simulated Cortex-M0 board (needs QEMU)
+make coverage       # fail below 100% line, branch and MC/DC coverage (needs GCC 14 or newer)
 make size           # cross-compile for Cortex-M0+ and check the 8 KB flash budget
 make check-symbols  # fail if the library references malloc, printf and friends
 make format         # clang-format the sources
