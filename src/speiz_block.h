@@ -16,7 +16,6 @@ typedef struct speiz_block_header {
   uint32_t schema_hash;
 } speiz_block_header_t;
 
-/* UNSUPPORTED is separate from CORRUPT so that data from a newer speiz is never erased as junk. */
 typedef enum speiz_block_state {
   SPEIZ_BLOCK_VALID,
   SPEIZ_BLOCK_ERASED,

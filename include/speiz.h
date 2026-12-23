@@ -15,7 +15,6 @@ extern "C" {
 
 const char *speiz_version(void);
 
-/* What a board has to provide. The functions return 0 on success. */
 typedef struct speiz_flash {
   void *ctx;
   uint32_t block_size;
