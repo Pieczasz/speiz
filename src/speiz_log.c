@@ -49,37 +49,43 @@ int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema
   return log->ring.empty ? 0 : resume(log);
 }
 
+static int start_block(speiz_log_t *log, uint64_t t_start) {
+  int result = speiz_ring_advance(&log->ring, log->boot_id, t_start, log->schema_hash);
+  log->write_off = result == 0 ? SPEIZ_BLOCK_HEADER_SIZE : log->ring.flash->block_size;
+  return result;
+}
+
+static int write_chunk(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *chunk,
+                       uint32_t size) {
+  header->restarts = (uint8_t)(log->boot_id - log->ring.newest_boot_id);
+  speiz_chunk_seal(chunk, header);
+  if (speiz_flash_write(log->ring.flash, log->ring.newest_block, log->write_off, chunk, size) != 0)
+    return 1;
+  log->write_off += size;
+  log->failed_blocks = 0;
+  return 0;
+}
+
 int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *chunk) {
   const speiz_flash_t *flash = log->ring.flash;
-  uint32_t used = SPEIZ_CHUNK_HEADER_SIZE + header->payload_size;
-  uint32_t size = speiz_chunk_size_on_flash(flash, header->payload_size);
 
   if (header->t_start > SPEIZ_CHUNK_MAX_TIME ||
       !speiz_chunk_fits(flash, header->payload_size, flash->block_size - SPEIZ_BLOCK_HEADER_SIZE))
     return -1;
 
+  uint32_t used = SPEIZ_CHUNK_HEADER_SIZE + header->payload_size;
+  uint32_t size = speiz_chunk_size_on_flash(flash, header->payload_size);
   memset(chunk + used, ERASED_BYTE, size - used);
 
   while (log->failed_blocks < SPEIZ_LOG_MAX_FAILED_BLOCKS) {
     int result = 0;
+    if (size > flash->block_size - log->write_off)
+      result = start_block(log, header->t_start);
+    if (result == 0)
+      result = write_chunk(log, header, chunk, size);
+    if (result <= 0)
+      return result;
 
-    if (size > flash->block_size - log->write_off) {
-      log->write_off = flash->block_size;
-      result = speiz_ring_advance(&log->ring, log->boot_id, header->t_start, log->schema_hash);
-      if (result < 0)
-        return -1;
-      if (result == 0)
-        log->write_off = SPEIZ_BLOCK_HEADER_SIZE;
-    }
-    if (result == 0) {
-      header->restarts = (uint8_t)(log->boot_id - log->ring.newest_boot_id);
-      speiz_chunk_seal(chunk, header);
-      if (speiz_flash_write(flash, log->ring.newest_block, log->write_off, chunk, size) == 0) {
-        log->write_off += size;
-        log->failed_blocks = 0;
-        return 0;
-      }
-    }
     log->write_off = flash->block_size;
     log->failed_blocks++;
   }
@@ -109,6 +115,11 @@ static int enter_block(const speiz_log_t *log, speiz_log_cursor_t *cursor) {
   return 0;
 }
 
+/* A chunk whose write looked wrong is saved again, so it can be on the flash twice in a row. */
+static bool is_second_copy(const speiz_log_cursor_t *cursor, const speiz_log_entry_t *entry) {
+  return entry->header.content_crc == cursor->last_crc && entry->boot_id == cursor->last_boot_id;
+}
+
 int speiz_log_next(const speiz_log_t *log, speiz_log_cursor_t *cursor, speiz_log_entry_t *entry) {
   const speiz_flash_t *flash = log->ring.flash;
 
@@ -133,10 +144,8 @@ int speiz_log_next(const speiz_log_t *log, speiz_log_cursor_t *cursor, speiz_log
 
     uint32_t chunk_off = cursor->off;
     cursor->off += speiz_chunk_size_on_flash(flash, entry->header.payload_size);
-    /* A chunk whose write looked wrong is saved again, so it can be on the flash twice in a row. */
     entry->boot_id = cursor->boot_id + entry->header.restarts;
-    if (state == SPEIZ_CHUNK_VALID &&
-        (entry->header.content_crc != cursor->last_crc || entry->boot_id != cursor->last_boot_id)) {
+    if (state == SPEIZ_CHUNK_VALID && !is_second_copy(cursor, entry)) {
       cursor->last_crc = entry->header.content_crc;
       cursor->last_boot_id = entry->boot_id;
       entry->block = cursor->block;
