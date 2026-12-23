@@ -58,8 +58,6 @@ int speiz_ring_scan(speiz_ring_t *ring, const speiz_flash_t *flash) {
 
     if (speiz_ring_read_header(flash, block, &state, &header) != 0)
       return -1;
-    if (state == SPEIZ_BLOCK_UNSUPPORTED)
-      ring->unsupported_blocks++;
     if (state == SPEIZ_BLOCK_VALID &&
         (ring->empty || speiz_block_seq_newer(header.block_seq, ring->next_seq - 1)))
       set_newest(ring, block, &header);

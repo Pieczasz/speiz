@@ -59,7 +59,6 @@ static void test_empty_chip_has_no_used_blocks(void) {
   TEST_ASSERT_TRUE(ring.empty);
   TEST_ASSERT_EQUAL_UINT32(0, ring.next_block);
   TEST_ASSERT_EQUAL_UINT32(1, ring.next_seq);
-  TEST_ASSERT_EQUAL_UINT32(0, ring.unsupported_blocks);
 }
 
 static void test_single_block_is_both_oldest_and_newest(void) {
@@ -115,7 +114,7 @@ static void test_corrupt_block_in_the_middle_is_skipped(void) {
   expect_ring(2, 0, 2, 3);
 }
 
-static void test_unsupported_block_is_counted_but_not_used(void) {
+static void test_unsupported_block_is_not_used(void) {
   write_header(0, 1, 1);
   write_header(1, 2, 1);
   uint8_t *newer_version = memory + 1 * BLOCK_SIZE;
@@ -123,7 +122,6 @@ static void test_unsupported_block_is_counted_but_not_used(void) {
   put_le32(newer_version + 28, speiz_crc32c(0, newer_version, 28));
 
   expect_ring(1, 0, 0, 1);
-  TEST_ASSERT_EQUAL_UINT32(1, ring.unsupported_blocks);
 }
 
 static void test_scan_only_reads(void) {
@@ -235,7 +233,6 @@ static void test_advance_skips_an_unsupported_block_without_erasing_it(void) {
   TEST_ASSERT_EQUAL_UINT32(erase_calls, ram.erase_calls);
   TEST_ASSERT_EQUAL_INT(0, speiz_ring_advance(&ring, 1, 0, 0));
   TEST_ASSERT_EQUAL_UINT32(2, ring.newest_block);
-  TEST_ASSERT_EQUAL_UINT32(1, ring.unsupported_blocks);
 }
 
 static void test_power_cut_at_every_step_of_advance(void) {
@@ -336,7 +333,7 @@ int main(void) {
   RUN_TEST(test_every_position_also_when_the_counter_wraps);
   RUN_TEST(test_torn_newest_header_falls_back_to_the_block_before);
   RUN_TEST(test_corrupt_block_in_the_middle_is_skipped);
-  RUN_TEST(test_unsupported_block_is_counted_but_not_used);
+  RUN_TEST(test_unsupported_block_is_not_used);
   RUN_TEST(test_scan_only_reads);
   RUN_TEST(test_read_error_is_reported);
   RUN_TEST(test_unusable_flash_settings_are_refused);

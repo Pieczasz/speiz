@@ -7,7 +7,6 @@
 
 typedef struct speiz_ring {
   const speiz_flash_t *flash;
-  uint32_t unsupported_blocks;
   uint32_t oldest_block;
   uint32_t newest_block;
   uint32_t newest_boot_id;
