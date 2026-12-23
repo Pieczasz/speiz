@@ -3,7 +3,8 @@
 A small C99 library that keeps compressed sensor history in a crash-safe ring on microcontroller
 flash, until the device can upload it. No heap, no operating system, a few kilobytes of code.
 
-**Status: scaffolding only.** Nothing is implemented yet.
+**Status: early development, not usable yet.** The checksum, the block header and a fake flash chip
+for tests exist. The ring, recovery and compression come next.
 
 ## Build and test
 
