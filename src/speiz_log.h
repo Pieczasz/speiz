@@ -28,8 +28,8 @@ typedef struct speiz_log_cursor {
 } speiz_log_cursor_t;
 
 /* Continues the newest block behind everything that is in it. A chunk that was cut off by a power
- * failure stays there, and reading skips it. Returns 0, or -1 if the flash settings are unusable or
- * the flash cannot be read. Keeps the pointer to `flash`. */
+ * failure stays there, and reading skips it. Returns 0, or -1 for the reasons in speiz_ring_scan.
+ * Keeps the pointer to `flash`. */
 int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema_hash);
 
 /* `chunk` holds SPEIZ_CHUNK_MAX_HEADER_SIZE free bytes, the payload, and prog_size - 1 free bytes.

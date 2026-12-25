@@ -992,6 +992,42 @@ static void test_blocks_are_read_in_the_order_they_were_started(void) {
   expect_chunks(expected, 2);
 }
 
+static void use_other_settings(uint32_t block_size, uint16_t prog_size) {
+  ram.block_size = flash.block_size = block_size;
+  ram.block_count = flash.block_count = sizeof memory / block_size;
+  ram.prog_size = flash.prog_size = prog_size;
+}
+
+static void test_flash_written_with_other_settings_is_left_alone(void) {
+  static uint8_t before[sizeof memory];
+  uint32_t refused = 0;
+
+  speiz_flash_ram_init(&ram, &flash, memory, BLOCK_SIZE, MAX_BLOCK_COUNT, 4);
+  open_log();
+  append_ok(1, 50);
+  uint32_t count = read_all(numbers_before);
+  memcpy(before, memory, sizeof memory);
+  uint32_t erase_calls = ram.erase_calls;
+
+  for (uint32_t block_size = 128; block_size <= 1024; block_size *= 2) {
+    for (uint16_t prog_size = 1; prog_size <= 32; prog_size *= 2) {
+      if (block_size == BLOCK_SIZE && prog_size == 4) {
+        continue;
+      }
+      use_other_settings(block_size, prog_size);
+      TEST_ASSERT_EQUAL_INT(-1, speiz_log_open(&log_, &flash, 0));
+      TEST_ASSERT_EQUAL_HEX8_ARRAY(before, memory, sizeof memory);
+      refused++;
+    }
+  }
+  TEST_ASSERT_EQUAL_UINT32(4 * 6 - 1, refused);
+  TEST_ASSERT_EQUAL_UINT32(erase_calls, ram.erase_calls);
+
+  use_other_settings(BLOCK_SIZE, 4);
+  open_log();
+  TEST_ASSERT_EQUAL_UINT32(count, read_all(numbers_after));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_new_chip_is_empty);
@@ -1035,5 +1071,6 @@ int main(void) {
   RUN_TEST(test_chunks_left_behind_by_a_bad_erase_are_never_read);
   RUN_TEST(test_block_that_cannot_be_erased_keeps_its_chunks);
   RUN_TEST(test_blocks_are_read_in_the_order_they_were_started);
+  RUN_TEST(test_flash_written_with_other_settings_is_left_alone);
   return UNITY_END();
 }

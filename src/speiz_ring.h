@@ -9,15 +9,16 @@
 #define SPEIZ_RING_WRITE_FAILED 1
 
 typedef struct speiz_ring {
+  speiz_place_t newest; /* the newest block, and where its last valid chunk ends */
   const speiz_flash_t *flash;
-  speiz_place_t newest;     /* the newest block, and where its last valid chunk ends */
   uint32_t protected_block; /* holds the newest data, so it is never erased */
   uint32_t tried_block;     /* the search for the next block to erase starts behind it */
   uint32_t next_seq;
 } speiz_ring_t;
 
-/* Returns 0, or -1 if the flash settings are unusable or the flash cannot be read. Keeps the
- * pointer to `flash`. All three blocks are SPEIZ_RING_NO_BLOCK while the ring is empty. */
+/* Returns 0, or -1 if the flash settings are unusable, if the flash was written with other
+ * settings, or if it cannot be read. Keeps the pointer to `flash`. All three blocks are
+ * SPEIZ_RING_NO_BLOCK while the ring is empty. */
 int speiz_ring_scan(speiz_ring_t *ring, const speiz_flash_t *flash);
 
 /* Starts a new block and drops the oldest one if the ring is full. Returns 0, or
