@@ -170,4 +170,4 @@ clean: ## Remove the build directory
 help: ## Show this list
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{ printf "  %-14s %s\n", $$1, $$2 }'
 
--include $(L_OBJ:.o=.d) $(T_OBJ:.o=.d) $(A_OBJ:.o=.d) $(T_BIN:%=%.d) $(T)/tests/unity/unity.d
+-include $(L_OBJ:.o=.d) $(T_OBJ:.o=.d) $(A_OBJ:.o=.d) $(TEST_SRC:%.c=$(T)/%.d) $(T)/tests/unity/unity.d
