@@ -21,6 +21,9 @@ Good to know before you plan around it:
 - It works from C, C++ and Rust. Compile the `.c` files as C. C++ includes `speiz.h`, and Rust
   declares the functions as in `tests/rust/use_speiz.rs`.
 - Values are 32-bit integers. Store 21.57 °C as 2157.
+- The size of a flash block must be a power of two. Once there is data on the flash, keep all flash
+  settings and the start address. speiz refuses to open flash that was written with another
+  `block_size` or `prog_size`, but it cannot notice the rest.
 - The checksums catch accidents, not tampering. Anyone who can reach the flash can read and change
   the data.
 
@@ -61,6 +64,7 @@ sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi          # Debian, Ub
 | `tests/test_*.c` | One Unity test program per file; `make test` finds them by name |
 | `tests/unity/` | Unity 2.7.0, vendored (MIT) |
 | `tools/` | Scripts for development |
+| [`docs/format.md`](docs/format.md) | Everything that speiz writes to flash, for programs that read it themselves |
 | `docs/ideas/` | Ways to make speiz faster later |
 | `examples/` | Still empty |
 
