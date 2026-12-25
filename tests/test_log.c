@@ -374,6 +374,30 @@ static void test_broken_connection_does_not_erase_the_history(void) {
   TEST_ASSERT_EQUAL_UINT32(21, numbers_after[count - 1]);
 }
 
+static void test_failing_writes_never_erase_the_newest_block(void) {
+  for (uint32_t block_count = 2; block_count <= BLOCK_COUNT; block_count++) {
+    for (uint32_t filled = 1; filled <= 30; filled++) {
+      speiz_flash_ram_init(&ram, &flash, memory, BLOCK_SIZE, block_count, 4);
+      open_log();
+      append_ok(1, filled);
+      uint32_t newest_block = log_.ring.newest_block;
+
+      speiz_flash_ram_break_blocks(&ram, ~(1u << newest_block), SPEIZ_FLASH_RAM_PROG_FAILS);
+      uint32_t number = filled + 1;
+      while (append(number) == 0) {
+        number++;
+        TEST_ASSERT_LESS_THAN_UINT32(filled + 20, number);
+      }
+      TEST_ASSERT_EQUAL_UINT32(number - 1, numbers_after[read_all(numbers_after) - 1]);
+
+      speiz_flash_ram_break_blocks(&ram, 0, SPEIZ_FLASH_RAM_PROG_FAILS);
+      open_log();
+      append_ok(number, 1);
+      TEST_ASSERT_EQUAL_UINT32(number - 1, numbers_after[read_all(numbers_after) - 2]);
+    }
+  }
+}
+
 static void test_separate_failures_do_not_add_up(void) {
   open_log();
   uint32_t number = 1;
@@ -436,8 +460,9 @@ static void write_chunk_with_restarts(uint8_t restarts) {
   TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, 0, log_.write_off, chunk, sizeof chunk));
 }
 
-static void test_new_block_after_255_restarts(void) {
-  for (uint32_t restarts = 254; restarts <= 255; restarts++) {
+static void test_new_block_after_127_restarts(void) {
+  for (uint32_t restarts = SPEIZ_CHUNK_MAX_RESTARTS - 1; restarts <= SPEIZ_CHUNK_MAX_RESTARTS;
+       restarts++) {
     setUp();
     open_log();
     append_ok(1, 1);
@@ -445,7 +470,7 @@ static void test_new_block_after_255_restarts(void) {
     open_log();
     TEST_ASSERT_EQUAL_UINT32(restarts + 2, log_.boot_id);
     append_ok(2, 1);
-    TEST_ASSERT_EQUAL_UINT32(restarts == 254 ? 0 : 1, log_.ring.newest_block);
+    TEST_ASSERT_EQUAL_UINT32(restarts < SPEIZ_CHUNK_MAX_RESTARTS ? 0 : 1, log_.ring.newest_block);
     open_log();
     TEST_ASSERT_EQUAL_UINT32(restarts + 3, log_.boot_id);
   }
@@ -507,6 +532,33 @@ static void test_equal_chunks_of_different_boots_are_both_read(void) {
   open_log();
   append_ok(1, 1);
   TEST_ASSERT_EQUAL_UINT32(2, read_all(numbers_after));
+}
+
+static void test_second_try_is_not_mistaken_for_a_chunk_of_the_boot_before(void) {
+  open_log();
+  append_ok(1, 1);
+  open_log();
+  speiz_flash_ram_break_blocks(&ram, 1, SPEIZ_FLASH_RAM_PROG_FAILS);
+  append_ok(1, 1);
+  TEST_ASSERT_EQUAL_UINT32(1, log_.ring.newest_block);
+  TEST_ASSERT_EQUAL_UINT32(2, read_all(numbers_after));
+}
+
+static void test_equal_chunks_of_one_boot_are_all_read(void) {
+  const uint32_t chunks_in_ring = 24;
+  speiz_log_entry_t entry;
+  uint32_t count = 0;
+
+  open_log();
+  for (uint32_t i = 0; i < chunks_in_ring; i++) {
+    append_ok(1, 1);
+  }
+  speiz_log_cursor_t cursor = speiz_log_begin(&log_);
+  while (speiz_log_next(&log_, &cursor, &entry) == 1) {
+    count++;
+  }
+  TEST_ASSERT_GREATER_THAN_UINT32(1, log_.ring.newest_block);
+  TEST_ASSERT_EQUAL_UINT32(chunks_in_ring, count);
 }
 
 static void test_chunk_saved_twice_after_a_restart_is_read_once(void) {
@@ -608,16 +660,19 @@ int main(void) {
   RUN_TEST(test_reading_continues_after_a_read_error);
   RUN_TEST(test_one_broken_block_never_stops_saving);
   RUN_TEST(test_broken_connection_does_not_erase_the_history);
+  RUN_TEST(test_failing_writes_never_erase_the_newest_block);
   RUN_TEST(test_separate_failures_do_not_add_up);
   RUN_TEST(test_restarting_continues_the_same_block);
   RUN_TEST(test_restarting_costs_no_history);
   RUN_TEST(test_boots_are_counted_across_blocks);
-  RUN_TEST(test_new_block_after_255_restarts);
+  RUN_TEST(test_new_block_after_127_restarts);
   RUN_TEST(test_block_of_another_series_list_is_not_continued);
   RUN_TEST(test_block_with_anything_unexpected_is_not_continued);
   RUN_TEST(test_boots_after_a_damaged_chunk_still_count);
   RUN_TEST(test_opening_reports_every_read_error);
   RUN_TEST(test_equal_chunks_of_different_boots_are_both_read);
+  RUN_TEST(test_second_try_is_not_mistaken_for_a_chunk_of_the_boot_before);
+  RUN_TEST(test_equal_chunks_of_one_boot_are_all_read);
   RUN_TEST(test_chunk_saved_twice_after_a_restart_is_read_once);
   RUN_TEST(test_many_torn_writes_in_a_row_lose_no_saved_chunk);
   return UNITY_END();

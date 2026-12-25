@@ -24,6 +24,7 @@ static const speiz_chunk_header_t EXAMPLE = {
     .series = 0x21,
     .codec = 0x43,
     .restarts = 0x65,
+    .second_try = true,
 };
 
 void setUp(void) {
@@ -41,7 +42,7 @@ static speiz_chunk_state_t check_at(uint32_t off) {
 }
 
 static void test_seal_writes_every_field_at_its_offset(void) {
-  const uint8_t expected[12] = {0x21, 0x43, 50, 0, 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x65};
+  const uint8_t expected[12] = {0x21, 0x43, 50, 0, 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0xE5};
   TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, chunk, sizeof expected);
 }
 
@@ -49,7 +50,7 @@ static void test_seal_covers_header_and_payload_with_the_crc(void) {
   uint8_t covered[12 + PAYLOAD_SIZE];
   memcpy(covered, chunk, 11);
   memcpy(covered + 11, chunk + SPEIZ_CHUNK_HEADER_SIZE, PAYLOAD_SIZE);
-  covered[11 + PAYLOAD_SIZE] = EXAMPLE.restarts;
+  covered[11 + PAYLOAD_SIZE] = chunk[11];
   uint32_t crc = speiz_crc32c(0, covered, sizeof covered);
   const uint8_t expected[4] = {(uint8_t)crc, (uint8_t)(crc >> 8), (uint8_t)(crc >> 16),
                                (uint8_t)(crc >> 24)};
@@ -64,20 +65,23 @@ static void test_written_chunk_is_valid(void) {
   TEST_ASSERT_EQUAL_UINT16(EXAMPLE.payload_size, found.payload_size);
   TEST_ASSERT_EQUAL_HEX64(EXAMPLE.t_start, found.t_start);
   TEST_ASSERT_EQUAL_HEX8(EXAMPLE.restarts, found.restarts);
+  TEST_ASSERT_TRUE(found.second_try);
 }
 
-static void test_content_crc_does_not_depend_on_the_restarts(void) {
+static void test_content_crc_is_the_same_for_every_try(void) {
   speiz_chunk_header_t header = EXAMPLE;
   flash.prog(flash.ctx, 0, OFFSET, chunk, sizeof chunk);
   check_at(OFFSET);
   uint32_t content_crc = found.content_crc;
 
   header.restarts = 0;
+  header.second_try = false;
   speiz_chunk_seal(chunk, &header);
   flash.prog(flash.ctx, 1, OFFSET, chunk, sizeof chunk);
   TEST_ASSERT_EQUAL_INT(0, speiz_chunk_check(&flash, 1, OFFSET, &state, &found));
   TEST_ASSERT_EQUAL_INT(SPEIZ_CHUNK_VALID, state);
   TEST_ASSERT_EQUAL_HEX32(content_crc, found.content_crc);
+  TEST_ASSERT_FALSE(found.second_try);
 }
 
 static void test_erased_and_zeroed_flash_hold_no_chunk(void) {
@@ -135,7 +139,7 @@ int main(void) {
   RUN_TEST(test_seal_writes_every_field_at_its_offset);
   RUN_TEST(test_seal_covers_header_and_payload_with_the_crc);
   RUN_TEST(test_written_chunk_is_valid);
-  RUN_TEST(test_content_crc_does_not_depend_on_the_restarts);
+  RUN_TEST(test_content_crc_is_the_same_for_every_try);
   RUN_TEST(test_erased_and_zeroed_flash_hold_no_chunk);
   RUN_TEST(test_no_chunk_fits_at_the_end_of_a_block);
   RUN_TEST(test_every_single_flipped_bit_is_noticed);

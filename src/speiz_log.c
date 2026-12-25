@@ -31,7 +31,8 @@ static int resume(speiz_log_t *log) {
   }
 
   log->boot_id += restarts;
-  if (!intact || restarts == UINT8_MAX || log->ring.newest_schema_hash != log->schema_hash) {
+  if (!intact || restarts == SPEIZ_CHUNK_MAX_RESTARTS ||
+      log->ring.newest_schema_hash != log->schema_hash) {
     return 0;
   }
 
@@ -67,9 +68,10 @@ static int write_chunk(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *
   const speiz_ring_t *ring = &log->ring;
 
   header->restarts = (uint8_t)(log->boot_id - ring->newest_boot_id);
+  header->second_try = log->failed_blocks > 0;
   speiz_chunk_seal(chunk, header);
   if (speiz_flash_write(ring->flash, ring->newest_block, log->write_off, chunk, size) != 0) {
-    return 1;
+    return SPEIZ_BLOCK_FAILED;
   }
   log->write_off += size;
   log->failed_blocks = 0;
@@ -96,7 +98,7 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
     if (result == 0) {
       result = write_chunk(log, header, chunk, size);
     }
-    if (result <= 0) {
+    if (result != SPEIZ_BLOCK_FAILED) {
       return result;
     }
 
@@ -131,9 +133,9 @@ static int enter_block(const speiz_log_t *log, speiz_log_cursor_t *cursor) {
   return 0;
 }
 
-/* A chunk whose write looked wrong is saved again, so it can be on the flash twice in a row. */
 static bool is_second_copy(const speiz_log_cursor_t *cursor, const speiz_log_entry_t *entry) {
-  return entry->header.content_crc == cursor->last_crc && entry->boot_id == cursor->last_boot_id;
+  return entry->header.second_try && entry->header.content_crc == cursor->last_crc &&
+         entry->boot_id == cursor->last_boot_id;
 }
 
 int speiz_log_next(const speiz_log_t *log, speiz_log_cursor_t *cursor, speiz_log_entry_t *entry) {

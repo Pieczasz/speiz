@@ -5,13 +5,14 @@
 #include "speiz_crc32c.h"
 
 #define CHECK_BUFFER_SIZE 32u
+#define SECOND_TRY_BIT 0x80u
 
 enum {
   OFFSET_SERIES = 0,
   OFFSET_CODEC = 1,
   OFFSET_PAYLOAD_SIZE = 2,
-  OFFSET_T_START = 4,
-  OFFSET_RESTARTS = 11,
+  OFFSET_T_START = 4,   /* 7 bytes */
+  OFFSET_RESTARTS = 11, /* and SECOND_TRY_BIT */
   OFFSET_CRC = 12,
 };
 
@@ -20,7 +21,7 @@ void speiz_chunk_seal(uint8_t *chunk, const speiz_chunk_header_t *header) {
   chunk[OFFSET_CODEC] = header->codec;
   put_le16(chunk + OFFSET_PAYLOAD_SIZE, header->payload_size);
   put_le64(chunk + OFFSET_T_START, header->t_start);
-  chunk[OFFSET_RESTARTS] = header->restarts;
+  chunk[OFFSET_RESTARTS] = (uint8_t)(header->restarts | (header->second_try ? SECOND_TRY_BIT : 0));
 
   uint32_t crc = speiz_crc32c(0, chunk, OFFSET_RESTARTS);
   crc = speiz_crc32c(crc, chunk + SPEIZ_CHUNK_HEADER_SIZE, header->payload_size);
@@ -72,7 +73,8 @@ int speiz_chunk_check(const speiz_flash_t *flash, uint32_t block, uint32_t off,
   header->codec = bytes[OFFSET_CODEC];
   header->payload_size = get_le16(bytes + OFFSET_PAYLOAD_SIZE);
   header->t_start = get_le64(bytes + OFFSET_T_START) & SPEIZ_CHUNK_MAX_TIME;
-  header->restarts = bytes[OFFSET_RESTARTS];
+  header->restarts = bytes[OFFSET_RESTARTS] & SPEIZ_CHUNK_MAX_RESTARTS;
+  header->second_try = (bytes[OFFSET_RESTARTS] & SECOND_TRY_BIT) != 0;
 
   /* A CRC alone accepts some erased and zeroed flash, so the size has to make sense first. */
   if (!speiz_chunk_fits(flash, header->payload_size, space)) {
