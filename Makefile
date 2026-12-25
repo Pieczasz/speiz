@@ -74,9 +74,10 @@ $(BUILD)/libspeiz.a: $(L_OBJ)
 	@rm -f $@
 	$(AR) rcs $@ $^
 
+# Rust links position-independent programs, and not every compiler makes such code by default.
 $(L)/%.o: %.c
 	@mkdir -p $(@D)
-	$(CC) $(STD) $(WARN) -Os -ffunction-sections -fdata-sections -Iinclude -MMD -MP -c $< -o $@
+	$(CC) $(STD) $(WARN) -Os -fPIC -ffunction-sections -fdata-sections -Iinclude -MMD -MP -c $< -o $@
 
 # ---------------------------------------------------------------- tests (host, sanitizers)
 test: $(T_BIN) ## Build and run every tests/test_*.c, with ASan and UBSan when available

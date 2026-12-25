@@ -2,19 +2,9 @@
 #ifndef SPEIZ_BYTES_H
 #define SPEIZ_BYTES_H
 
-#include <stdbool.h>
 #include <stdint.h>
 
 #define ERASED_BYTE 0xFFu
-
-static inline bool is_erased(const uint8_t *bytes, uint32_t len) {
-  for (uint32_t i = 0; i < len; i++) {
-    if (bytes[i] != ERASED_BYTE) {
-      return false;
-    }
-  }
-  return true;
-}
 
 static inline void put_le32(uint8_t *p, uint32_t value) {
   p[0] = (uint8_t)value;

@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: MIT */
 #include "flash_ram.h"
-#include "speiz_bytes.h"
 #include "unity.h"
 
 #include <string.h>
@@ -16,9 +15,10 @@ void setUp(void) { speiz_flash_ram_init(&ram, &flash, memory, BLOCK_SIZE, BLOCK_
 void tearDown(void) {}
 
 static bool block_is_erased(uint32_t block) {
-  uint8_t content[BLOCK_SIZE];
+  uint8_t content[BLOCK_SIZE], erased[BLOCK_SIZE];
+  memset(erased, 0xFF, sizeof erased);
   TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, block, 0, content, BLOCK_SIZE));
-  return is_erased(content, BLOCK_SIZE);
+  return memcmp(content, erased, BLOCK_SIZE) == 0;
 }
 
 static void test_init_copies_the_shape_into_the_contract(void) {

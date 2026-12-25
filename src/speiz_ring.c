@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "speiz_ring.h"
 
-#include "speiz_flash.h"
-
 /* Chunk sizes are rounded with a mask, because a Cortex-M0 has no instruction to divide. */
 static bool is_power_of_two(uint32_t number) { return number != 0 && (number & (number - 1)) == 0; }
 
@@ -106,5 +104,5 @@ int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t first_time
   /* The block may still hold a valid header, so its number must not be used again. */
   ring->next_block = speiz_ring_block_after(ring, block);
   ring->next_seq++;
-  return SPEIZ_FLASH_WRITE_FAILED;
+  return SPEIZ_RING_WRITE_FAILED;
 }

@@ -3,8 +3,8 @@
 
 #include "speiz_bytes.h"
 #include "speiz_crc32c.h"
+#include "speiz_flash.h"
 
-#define CHECK_BUFFER_SIZE 32u
 #define SECOND_TRY_BIT 0x80u
 #define MAX_PAYLOAD_SIZE_BYTES 2u
 #define MAX_TIME_BYTES 10u
@@ -58,34 +58,27 @@ uint8_t *speiz_chunk_seal(uint8_t *chunk, const speiz_chunk_header_t *header,
 
 static int read_payload_crc(const speiz_flash_t *flash, uint32_t block,
                             speiz_chunk_header_t *header) {
-  uint8_t buffer[CHECK_BUFFER_SIZE];
+  uint8_t part[SPEIZ_FLASH_PART_SIZE];
   uint32_t off = header->payload_off;
-  uint32_t size = header->payload_size;
+  uint32_t end = off + header->payload_size;
+  int size;
 
   header->payload_crc = 0;
-  while (size > 0) {
-    uint32_t part = size < sizeof buffer ? size : sizeof buffer;
-    if (flash->read(flash->ctx, block, off, buffer, part) != 0) {
-      return -1;
-    }
-    header->payload_crc = speiz_crc32c(header->payload_crc, buffer, part);
-    off += part;
-    size -= part;
+  while ((size = speiz_flash_read_part(flash, block, off, end, part)) > 0) {
+    header->payload_crc = speiz_crc32c(header->payload_crc, part, (uint32_t)size);
+    off += (uint32_t)size;
   }
-  return 0;
+  return size;
 }
 
-speiz_chunk_state_t speiz_chunk_check(const speiz_flash_t *flash, const speiz_place_t *place,
-                                      speiz_chunk_header_t *header) {
-  uint8_t bytes[SPEIZ_CHUNK_MAX_HEADER_SIZE] = {0};
-  uint32_t space = flash->block_size - place->off;
-  uint32_t size = space < sizeof bytes ? space : sizeof bytes;
+/* Returns 1 if there is a valid chunk right at `place`, 0 if not, -1 if it cannot be read. */
+static int check(const speiz_flash_t *flash, const speiz_place_t *place,
+                 speiz_chunk_header_t *header) {
+  uint8_t bytes[SPEIZ_FLASH_PART_SIZE] = {0};
 
-  if (size == 0) {
-    return SPEIZ_CHUNK_NONE;
-  }
-  if (flash->read(flash->ctx, place->block, place->off, bytes, size) != 0) {
-    return SPEIZ_CHUNK_READ_ERROR;
+  int size = speiz_flash_read_part(flash, place->block, place->off, flash->block_size, bytes);
+  if (size <= 0) {
+    return size;
   }
 
   uint64_t payload_size;
@@ -103,11 +96,34 @@ speiz_chunk_state_t speiz_chunk_check(const speiz_flash_t *flash, const speiz_pl
 
   /* A CRC alone accepts some erased and zeroed flash, so the size has to make sense first. */
   if (!speiz_chunk_fits(flash, header->payload_off, header->payload_size, flash->block_size)) {
-    return SPEIZ_CHUNK_NONE;
+    return 0;
   }
   if (read_payload_crc(flash, place->block, header) != 0) {
-    return SPEIZ_CHUNK_READ_ERROR;
+    return -1;
   }
   uint32_t crc = finish_crc(header->payload_crc, &place->block_header, bytes + OFFSET_SERIES, end);
-  return crc == get_le32(bytes + OFFSET_CRC) ? SPEIZ_CHUNK_VALID : SPEIZ_CHUNK_CORRUPT;
+  return crc == get_le32(bytes + OFFSET_CRC);
+}
+
+int speiz_chunk_find(const speiz_flash_t *flash, speiz_place_t *place,
+                     speiz_chunk_header_t *header) {
+  uint32_t end = 0;
+
+  for (;;) {
+    int found = check(flash, place, header);
+    if (found == 1) {
+      place->off = speiz_chunk_size_on_flash(flash, header->payload_off + header->payload_size);
+    }
+    if (found != 0) {
+      return found;
+    }
+
+    if (end == 0 && speiz_flash_find_end(flash, place->block, place->off, &end) != 0) {
+      return -1;
+    }
+    if (place->off >= end) {
+      return 0;
+    }
+    place->off += flash->prog_size;
+  }
 }

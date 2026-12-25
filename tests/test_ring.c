@@ -3,7 +3,6 @@
 #include "speiz_block.h"
 #include "speiz_bytes.h"
 #include "speiz_crc32c.h"
-#include "speiz_flash.h"
 #include "speiz_ring.h"
 #include "unity.h"
 
@@ -285,7 +284,7 @@ static void test_power_cut_at_every_step_of_advance(void) {
       bool erased_oldest = filled >= BLOCK_COUNT && cut > 0;
 
       speiz_flash_ram_cut_power_after(&ram, cut);
-      TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_WRITE_FAILED, speiz_ring_advance(&ring, 2, 0, 0));
+      TEST_ASSERT_EQUAL_INT(SPEIZ_RING_WRITE_FAILED, speiz_ring_advance(&ring, 2, 0, 0));
       speiz_flash_ram_power_on(&ram);
 
       speiz_ring_t interrupted = ring;
@@ -342,7 +341,7 @@ static void test_broken_block_is_skipped_every_time_around(void) {
 
       for (uint32_t i = 0; i < 5 * BLOCK_COUNT; i++) {
         bool on_broken = ring.next_block == broken;
-        TEST_ASSERT_EQUAL_INT(on_broken ? SPEIZ_FLASH_WRITE_FAILED : 0,
+        TEST_ASSERT_EQUAL_INT(on_broken ? SPEIZ_RING_WRITE_FAILED : 0,
                               speiz_ring_advance(&ring, 1, 0, 0));
         if (on_broken) {
           continue;
@@ -366,7 +365,7 @@ static void test_number_of_a_failed_block_is_not_used_again(void) {
   scan_and_advance(1);
   ram_prog = flash.prog;
   flash.prog = prog_then_report_an_error;
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_WRITE_FAILED, speiz_ring_advance(&ring, 1, 0, 0));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_RING_WRITE_FAILED, speiz_ring_advance(&ring, 1, 0, 0));
   flash.prog = ram_prog;
   TEST_ASSERT_EQUAL_INT(0, speiz_ring_advance(&ring, 1, 0, 0));
   TEST_ASSERT_EQUAL_UINT32(2, ring.newest.block);
@@ -392,7 +391,7 @@ static void test_write_protected_flash_is_noticed(void) {
   scan_and_advance(BLOCK_COUNT);
   flash.erase = ignore_erase;
   flash.prog = ignore_prog;
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_WRITE_FAILED, speiz_ring_advance(&ring, 1, 0, 0));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_RING_WRITE_FAILED, speiz_ring_advance(&ring, 1, 0, 0));
   TEST_ASSERT_EQUAL_UINT32(BLOCK_COUNT - 1, ring.newest.block);
 }
 

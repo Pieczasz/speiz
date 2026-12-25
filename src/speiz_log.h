@@ -12,7 +12,7 @@ typedef struct speiz_log {
   uint32_t boot_id;
   uint32_t schema_hash;
   uint32_t write_off; /* the block size if the next chunk needs a new block */
-  uint32_t failed_blocks;
+  uint8_t failed_blocks;
   bool write_failed; /* the current chunk may already be in a failed block */
 } speiz_log_t;
 
@@ -27,9 +27,9 @@ typedef struct speiz_log_cursor {
   speiz_log_entry_t last;
 } speiz_log_cursor_t;
 
-/* Continues the newest block only if every chunk in it is valid and the rest is erased, so a chunk
- * that was cut off by a power failure is always the last one in its block. Returns 0, or -1 if the
- * flash settings are unusable or the flash cannot be read. Keeps the pointer to `flash`. */
+/* Continues the newest block behind everything that is in it. A chunk that was cut off by a power
+ * failure stays there, and reading skips it. Returns 0, or -1 if the flash settings are unusable or
+ * the flash cannot be read. Keeps the pointer to `flash`. */
 int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema_hash);
 
 /* `chunk` holds SPEIZ_CHUNK_MAX_HEADER_SIZE free bytes, the payload, and prog_size - 1 free bytes.

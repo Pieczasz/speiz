@@ -13,6 +13,15 @@ static bool in_range(const speiz_flash_ram_t *ram, uint32_t block, uint32_t off,
   return block < ram->block_count && off <= ram->block_size && len <= ram->block_size - off;
 }
 
+static bool is_erased(const uint8_t *bytes, uint32_t len) {
+  for (uint32_t i = 0; i < len; i++) {
+    if (bytes[i] != ERASED_BYTE) {
+      return false;
+    }
+  }
+  return true;
+}
+
 static bool power_survives_one_unit(speiz_flash_ram_t *ram) {
   if (ram->cut_armed) {
     if (ram->units_until_cut == 0) {

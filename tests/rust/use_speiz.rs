@@ -2,10 +2,13 @@
 use std::ffi::{c_int, c_void};
 use std::slice;
 
-const BLOCK_SIZE: usize = 64;
+const BLOCK_SIZE: usize = 128;
 const BLOCK_COUNT: usize = 2;
 
 type Chip = [[u8; BLOCK_SIZE]; BLOCK_COUNT];
+
+/// Only C looks inside a speiz_ring_t. It is smaller than this.
+type Ring = [u64; 16];
 
 #[repr(C)]
 struct Flash {
@@ -19,8 +22,8 @@ struct Flash {
 }
 
 extern "C" {
-    fn speiz_flash_write(flash: *const Flash, block: u32, off: u32, data: *const u8, len: u32) -> c_int;
-    fn speiz_flash_is_erased(flash: *const Flash, block: u32, off: u32) -> c_int;
+    fn speiz_ring_scan(ring: *mut Ring, flash: *const Flash) -> c_int;
+    fn speiz_ring_advance(ring: *mut Ring, boot_id: u32, first_time: u64, schema_hash: u32) -> c_int;
 }
 
 extern "C" fn read(ctx: *mut c_void, block: u32, off: u32, buf: *mut c_void, len: u32) -> c_int {
@@ -43,12 +46,6 @@ extern "C" fn erase(ctx: *mut c_void, block: u32) -> c_int {
     0
 }
 
-fn is_erased(flash: &Flash, block: u32) -> bool {
-    let result = unsafe { speiz_flash_is_erased(flash, block, 0) };
-    assert_ne!(result, -1);
-    result == 1
-}
-
 fn main() {
     let mut chip: Chip = [[0; BLOCK_SIZE]; BLOCK_COUNT];
     let flash = Flash {
@@ -61,12 +58,12 @@ fn main() {
         erase,
     };
 
-    assert!(!is_erased(&flash, 1));
-    (flash.erase)(flash.ctx, 1);
-    assert!(is_erased(&flash, 1));
+    let mut ring: Ring = [0; 16];
+    assert_eq!(unsafe { speiz_ring_scan(&mut ring, &flash) }, 0);
+    assert_eq!(unsafe { speiz_ring_advance(&mut ring, 1, 0x1122334455667788, 0) }, 0);
 
-    let data = *b"written by C, stored by Rust, longer than one buffer";
-    assert_eq!(unsafe { speiz_flash_write(&flash, 1, 4, data.as_ptr(), data.len() as u32) }, 0);
-    assert!(!is_erased(&flash, 1));
-    assert_eq!(chip[1][4..4 + data.len()], data);
+    assert_eq!(&chip[0][..4], b"SPEZ");
+    assert_eq!(chip[0][16..24], 0x1122334455667788u64.to_le_bytes());
+    assert_eq!(chip[0][32..], [0xFF; BLOCK_SIZE - 32]);
+    assert_eq!(chip[1], [0; BLOCK_SIZE]);
 }

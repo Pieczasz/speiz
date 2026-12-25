@@ -2,48 +2,25 @@
 #include "speiz_log.h"
 
 #include "speiz_bytes.h"
-#include "speiz_flash.h"
 
 #include <string.h>
 
 static int resume(speiz_log_t *log) {
-  const speiz_flash_t *flash = log->ring.flash;
-  speiz_place_t place = log->ring.newest;
+  speiz_ring_t *ring = &log->ring;
+  speiz_place_t place = ring->newest;
+  speiz_chunk_header_t chunk;
   uint8_t restarts = 0;
-  bool intact = true;
+  int found;
 
-  for (;;) {
-    speiz_chunk_header_t header;
-    speiz_chunk_state_t state = speiz_chunk_check(flash, &place, &header);
-
-    if (state == SPEIZ_CHUNK_READ_ERROR) {
-      return -1;
-    }
-    if (state == SPEIZ_CHUNK_NONE) {
-      break;
-    }
-    if (state == SPEIZ_CHUNK_VALID) {
-      restarts = header.restarts;
-    } else {
-      intact = false;
-    }
-    place.off = speiz_chunk_size_on_flash(flash, header.payload_off + header.payload_size);
+  while ((found = speiz_chunk_find(ring->flash, &place, &chunk)) == 1) {
+    ring->newest.off = place.off;
+    restarts = chunk.restarts;
   }
-
   log->boot_id += restarts;
-  if (!intact || restarts == SPEIZ_CHUNK_MAX_RESTARTS ||
-      place.block_header.schema_hash != log->schema_hash) {
-    return 0;
-  }
-
-  int erased = speiz_flash_is_erased(flash, place.block, place.off);
-  if (erased == -1) {
-    return -1;
-  }
-  if (erased == 1) {
+  if (restarts < SPEIZ_CHUNK_MAX_RESTARTS && place.block_header.schema_hash == log->schema_hash) {
     log->write_off = place.off;
   }
-  return 0;
+  return found;
 }
 
 int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema_hash) {
@@ -58,23 +35,24 @@ int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema
   return log->ring.empty ? 0 : resume(log);
 }
 
-static int start_block(speiz_log_t *log, uint64_t first_time) {
-  int result = speiz_ring_advance(&log->ring, log->boot_id, first_time, log->schema_hash);
-  log->write_off = result == 0 ? SPEIZ_BLOCK_HEADER_SIZE : log->ring.flash->block_size;
-  return result;
-}
-
-static int write_chunk(speiz_log_t *log, const uint8_t *chunk, uint32_t size) {
-  const speiz_ring_t *ring = &log->ring;
+/* A chunk only counts as saved if the reader finds it where it was written. The bytes can be right
+ * and still be skipped: if an older chunk was cut off shortly before its end, the first bytes of
+ * this one can complete it, and then the reader goes on behind the older one. */
+static bool write_chunk(speiz_log_t *log, const uint8_t *chunk, uint32_t size,
+                        uint32_t payload_off) {
+  const speiz_flash_t *flash = log->ring.flash;
+  speiz_place_t *newest = &log->ring.newest;
+  speiz_chunk_header_t found;
 
   log->write_failed = true;
-  if (speiz_flash_write(ring->flash, ring->newest.block, log->write_off, chunk, size) != 0) {
-    return SPEIZ_FLASH_WRITE_FAILED;
+  if (flash->prog(flash->ctx, newest->block, log->write_off, chunk, size) != 0 ||
+      speiz_chunk_find(flash, newest, &found) != 1 || found.payload_off != payload_off) {
+    return false;
   }
-  log->write_off += size;
+  log->write_off = newest->off;
   log->failed_blocks = 0;
   log->write_failed = false;
-  return 0;
+  return true;
 }
 
 int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *chunk) {
@@ -95,17 +73,18 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
     uint32_t header_size = (uint32_t)(payload - start);
     uint32_t size = speiz_chunk_size_on_flash(flash, header_size + header->payload_size);
 
-    int result;
-    if (size <= flash->block_size - log->write_off) {
-      result = write_chunk(log, start, size);
-    } else {
-      result = start_block(log, header->first_time);
+    if (size > flash->block_size - log->write_off) {
+      int result =
+          speiz_ring_advance(&log->ring, log->boot_id, header->first_time, log->schema_hash);
+      if (result == -1) {
+        return -1;
+      }
       if (result == 0) {
+        log->write_off = SPEIZ_BLOCK_HEADER_SIZE;
         continue;
       }
-    }
-    if (result != SPEIZ_FLASH_WRITE_FAILED) {
-      return result;
+    } else if (write_chunk(log, start, size, log->write_off + header_size)) {
+      return 0;
     }
 
     log->write_off = flash->block_size;
@@ -156,12 +135,12 @@ int speiz_log_next(const speiz_log_t *log, speiz_log_cursor_t *cursor, speiz_log
     if (place->off == 0 && enter_block(flash, place) != 0) {
       return -1;
     }
-    speiz_chunk_state_t state = speiz_chunk_check(flash, place, &entry->header);
-    if (state == SPEIZ_CHUNK_READ_ERROR) {
+    int found = speiz_chunk_find(flash, place, &entry->header);
+    if (found == -1) {
       return -1;
     }
 
-    if (state == SPEIZ_CHUNK_NONE) {
+    if (found == 0) {
       if (place->block == log->ring.newest.block) {
         return 0;
       }
@@ -172,9 +151,7 @@ int speiz_log_next(const speiz_log_t *log, speiz_log_cursor_t *cursor, speiz_log
 
     entry->block = place->block;
     entry->boot_id = place->block_header.boot_id + entry->header.restarts;
-    place->off =
-        speiz_chunk_size_on_flash(flash, entry->header.payload_off + entry->header.payload_size);
-    if (state == SPEIZ_CHUNK_VALID && !is_second_copy(entry, &cursor->last)) {
+    if (!is_second_copy(entry, &cursor->last)) {
       cursor->last = *entry;
       return 1;
     }

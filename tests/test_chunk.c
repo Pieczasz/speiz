@@ -36,16 +36,16 @@ static const speiz_chunk_header_t EXAMPLE = {
 void setUp(void) {
   speiz_flash_ram_init(&ram, &flash, memory, BLOCK_SIZE, BLOCK_COUNT, 1);
   for (uint32_t i = 0; i < PAYLOAD_SIZE; i++) {
-    payload[i] = (uint8_t)(i * 7);
+    payload[i] = (uint8_t)i;
   }
   chunk = speiz_chunk_seal(buffer, &EXAMPLE, &BLOCK_HEADER);
   place = (speiz_place_t){.block_header = BLOCK_HEADER};
 }
 void tearDown(void) {}
 
-static speiz_chunk_state_t check_at(uint32_t off) {
+static int find_from(uint32_t off) {
   place.off = off;
-  return speiz_chunk_check(&flash, &place, &found);
+  return speiz_chunk_find(&flash, &place, &found);
 }
 
 static void test_seal_writes_every_field_right_before_the_payload(void) {
@@ -67,7 +67,8 @@ static void test_crc_covers_payload_block_and_header(void) {
 
 static void test_written_chunk_is_valid(void) {
   flash.prog(flash.ctx, 0, OFFSET, chunk, SIZE);
-  TEST_ASSERT_EQUAL_INT(SPEIZ_CHUNK_VALID, check_at(OFFSET));
+  TEST_ASSERT_EQUAL_INT(1, find_from(OFFSET));
+  TEST_ASSERT_EQUAL_UINT32(OFFSET + SIZE, place.off);
   TEST_ASSERT_EQUAL_HEX64(EXAMPLE.first_time, found.first_time);
   TEST_ASSERT_EQUAL_UINT16(EXAMPLE.payload_size, found.payload_size);
   TEST_ASSERT_EQUAL_HEX8(EXAMPLE.series, found.series);
@@ -85,7 +86,7 @@ static void check_header_size(uint64_t time_since_block, uint16_t payload_size, 
   TEST_ASSERT_EQUAL_UINT32(expected, payload - chunk);
 
   flash.prog(flash.ctx, 0, OFFSET, chunk, expected + payload_size);
-  TEST_ASSERT_EQUAL_INT(SPEIZ_CHUNK_VALID, check_at(OFFSET));
+  TEST_ASSERT_EQUAL_INT(1, find_from(OFFSET));
   TEST_ASSERT_EQUAL_HEX64(header.first_time, found.first_time);
   TEST_ASSERT_EQUAL_UINT16(payload_size, found.payload_size);
   TEST_ASSERT_EQUAL_HEX8(0, found.restarts);
@@ -107,19 +108,22 @@ static void test_header_is_as_small_as_its_numbers_allow(void) {
 static void test_chunk_only_counts_in_its_own_block(void) {
   flash.prog(flash.ctx, 0, OFFSET, chunk, SIZE);
   place.block_header.crc ^= 1;
-  TEST_ASSERT_EQUAL_INT(SPEIZ_CHUNK_CORRUPT, check_at(OFFSET));
+  TEST_ASSERT_EQUAL_INT(0, find_from(OFFSET));
 }
 
 static void test_erased_and_zeroed_flash_hold_no_chunk(void) {
-  TEST_ASSERT_EQUAL_INT(SPEIZ_CHUNK_NONE, check_at(OFFSET));
+  TEST_ASSERT_EQUAL_INT(0, find_from(OFFSET));
+  TEST_ASSERT_EQUAL_UINT32(OFFSET, place.off);
   memset(memory, 0, sizeof memory);
-  TEST_ASSERT_EQUAL_INT(SPEIZ_CHUNK_NONE, check_at(OFFSET));
+  TEST_ASSERT_EQUAL_INT(0, find_from(OFFSET));
+  TEST_ASSERT_EQUAL_UINT32(BLOCK_SIZE, place.off);
 }
 
 static void test_no_chunk_fits_at_the_end_of_a_block(void) {
   memset(memory, 0x01, sizeof memory);
   for (uint32_t off = BLOCK_SIZE - 8; off <= BLOCK_SIZE; off++) {
-    TEST_ASSERT_EQUAL_INT(SPEIZ_CHUNK_NONE, check_at(off));
+    TEST_ASSERT_EQUAL_INT(0, find_from(off));
+    TEST_ASSERT_EQUAL_UINT32(BLOCK_SIZE, place.off);
   }
 }
 
@@ -127,7 +131,7 @@ static void test_every_single_flipped_bit_is_noticed(void) {
   flash.prog(flash.ctx, 0, OFFSET, chunk, SIZE);
   for (uint32_t bit = 0; bit < SIZE * 8; bit++) {
     memory[OFFSET + bit / 8] ^= (uint8_t)(1u << (bit % 8));
-    TEST_ASSERT_NOT_EQUAL_INT(SPEIZ_CHUNK_VALID, check_at(OFFSET));
+    TEST_ASSERT_EQUAL_INT(0, find_from(OFFSET));
     memory[OFFSET + bit / 8] ^= (uint8_t)(1u << (bit % 8));
   }
 }
@@ -138,8 +142,34 @@ static void test_torn_chunk_is_never_valid(void) {
     speiz_flash_ram_cut_power_after(&ram, cut);
     TEST_ASSERT_EQUAL_INT(-1, flash.prog(flash.ctx, 0, OFFSET, chunk, SIZE));
     speiz_flash_ram_power_on(&ram);
-    TEST_ASSERT_NOT_EQUAL_INT(SPEIZ_CHUNK_VALID, check_at(OFFSET));
+    TEST_ASSERT_EQUAL_INT(0, find_from(OFFSET));
+    TEST_ASSERT_EQUAL_UINT32(OFFSET + cut, place.off);
   }
+}
+
+static void test_chunk_is_found_behind_damage_anywhere(void) {
+  const speiz_chunk_header_t header = {.first_time = 1001, .payload_size = 32 - 8};
+  const uint32_t off = OFFSET + 64;
+  chunk = speiz_chunk_seal(buffer, &header, &BLOCK_HEADER);
+  flash.prog(flash.ctx, 0, off, chunk, 32);
+
+  for (uint32_t damaged = OFFSET; damaged < off; damaged++) {
+    memory[damaged] = 0;
+    for (flash.prog_size = 1; flash.prog_size <= 32; flash.prog_size *= 2) {
+      TEST_ASSERT_EQUAL_INT(1, find_from(OFFSET));
+      TEST_ASSERT_EQUAL_HEX64(1001, found.first_time);
+      TEST_ASSERT_EQUAL_UINT32(off + 32, place.off);
+    }
+    memory[damaged] = 0xFF;
+  }
+}
+
+static void test_long_damage_is_skipped_with_few_reads(void) {
+  const uint32_t damaged = 100;
+  memset(memory + OFFSET, 0, damaged);
+  speiz_flash_ram_fail_read_after(&ram, 2 * damaged);
+  TEST_ASSERT_EQUAL_INT(0, find_from(OFFSET));
+  TEST_ASSERT_EQUAL_UINT32(OFFSET + damaged, place.off);
 }
 
 static void test_size_is_rounded_up_to_whole_program_units(void) {
@@ -165,8 +195,25 @@ static void test_read_error_is_reported_at_every_read(void) {
   flash.prog(flash.ctx, 0, OFFSET, chunk, SIZE);
   for (uint32_t failing = 0; failing < reads; failing++) {
     speiz_flash_ram_fail_read_after(&ram, failing);
-    TEST_ASSERT_EQUAL_INT(SPEIZ_CHUNK_READ_ERROR, check_at(OFFSET));
-    TEST_ASSERT_EQUAL_INT(SPEIZ_CHUNK_VALID, check_at(OFFSET));
+    TEST_ASSERT_EQUAL_INT(-1, find_from(OFFSET));
+    TEST_ASSERT_EQUAL_UINT32(OFFSET, place.off);
+    TEST_ASSERT_EQUAL_INT(1, find_from(OFFSET));
+  }
+}
+
+static void test_search_continues_after_a_read_error(void) {
+  flash.prog(flash.ctx, 0, OFFSET, chunk, SIZE);
+  memory[OFFSET] ^= 1;
+  for (uint32_t failing = 0;; failing++) {
+    speiz_flash_ram_fail_read_after(&ram, failing);
+    int result = find_from(OFFSET);
+    if (result == 0) {
+      TEST_ASSERT_GREATER_THAN_UINT32(SIZE, failing);
+      break;
+    }
+    TEST_ASSERT_EQUAL_INT(-1, result);
+    TEST_ASSERT_EQUAL_INT(0, speiz_chunk_find(&flash, &place, &found));
+    TEST_ASSERT_EQUAL_UINT32(OFFSET + SIZE, place.off);
   }
 }
 
@@ -181,8 +228,11 @@ int main(void) {
   RUN_TEST(test_no_chunk_fits_at_the_end_of_a_block);
   RUN_TEST(test_every_single_flipped_bit_is_noticed);
   RUN_TEST(test_torn_chunk_is_never_valid);
+  RUN_TEST(test_chunk_is_found_behind_damage_anywhere);
+  RUN_TEST(test_long_damage_is_skipped_with_few_reads);
   RUN_TEST(test_size_is_rounded_up_to_whole_program_units);
   RUN_TEST(test_payload_sizes_that_fit);
   RUN_TEST(test_read_error_is_reported_at_every_read);
+  RUN_TEST(test_search_continues_after_a_read_error);
   return UNITY_END();
 }

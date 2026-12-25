@@ -3,46 +3,31 @@
 
 #include "speiz_bytes.h"
 
-#include <string.h>
+int speiz_flash_read_part(const speiz_flash_t *flash, uint32_t block, uint32_t off, uint32_t end,
+                          uint8_t part[SPEIZ_FLASH_PART_SIZE]) {
+  uint32_t size = end - off;
 
-#define BUFFER_SIZE 32u
-
-int speiz_flash_write(const speiz_flash_t *flash, uint32_t block, uint32_t off, const uint8_t *data,
-                      uint32_t len) {
-  uint8_t stored[BUFFER_SIZE];
-
-  if (flash->prog(flash->ctx, block, off, data, len) != 0) {
-    return SPEIZ_FLASH_WRITE_FAILED;
+  if (size > SPEIZ_FLASH_PART_SIZE) {
+    size = SPEIZ_FLASH_PART_SIZE;
   }
-
-  while (len > 0) {
-    uint32_t part = len < sizeof stored ? len : sizeof stored;
-    if (flash->read(flash->ctx, block, off, stored, part) != 0) {
-      return -1;
-    }
-    if (memcmp(stored, data, part) != 0) {
-      return SPEIZ_FLASH_WRITE_FAILED;
-    }
-    off += part;
-    data += part;
-    len -= part;
+  if (size > 0 && flash->read(flash->ctx, block, off, part, size) != 0) {
+    return -1;
   }
-  return 0;
+  return (int)size;
 }
 
-int speiz_flash_is_erased(const speiz_flash_t *flash, uint32_t block, uint32_t off) {
-  uint8_t stored[BUFFER_SIZE];
+int speiz_flash_find_end(const speiz_flash_t *flash, uint32_t block, uint32_t off, uint32_t *end) {
+  uint8_t part[SPEIZ_FLASH_PART_SIZE];
+  int size;
 
-  while (off < flash->block_size) {
-    uint32_t left = flash->block_size - off;
-    uint32_t part = left < sizeof stored ? left : sizeof stored;
-    if (flash->read(flash->ctx, block, off, stored, part) != 0) {
-      return -1;
+  *end = off;
+  while ((size = speiz_flash_read_part(flash, block, off, flash->block_size, part)) > 0) {
+    for (int i = 0; i < size; i++) {
+      off++;
+      if (part[i] != ERASED_BYTE) {
+        *end = off;
+      }
     }
-    if (!is_erased(stored, part)) {
-      return 0;
-    }
-    off += part;
   }
-  return 1;
+  return size;
 }

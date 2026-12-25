@@ -4,15 +4,15 @@
 
 #include "speiz.h"
 
-#define SPEIZ_FLASH_WRITE_FAILED 1
+#define SPEIZ_FLASH_PART_SIZE 32u
 
-/* Writes and reads the bytes back. Returns 0 only if the flash really holds them,
- * SPEIZ_FLASH_WRITE_FAILED if it does not, or -1 if they cannot be read back. */
-int speiz_flash_write(const speiz_flash_t *flash, uint32_t block, uint32_t off, const uint8_t *data,
-                      uint32_t len);
+/* Reads from `off` to `end`, but at most one part. Returns how many bytes were read, 0 if nothing
+ * is left, or -1 if the flash cannot be read. */
+int speiz_flash_read_part(const speiz_flash_t *flash, uint32_t block, uint32_t off, uint32_t end,
+                          uint8_t part[SPEIZ_FLASH_PART_SIZE]);
 
-/* Checks everything from `off` to the end of the block. Returns 1 if it is erased, 0 if not, -1 if
- * it cannot be read. */
-int speiz_flash_is_erased(const speiz_flash_t *flash, uint32_t block, uint32_t off);
+/* `end` becomes the offset behind the last byte in the block that is not erased, but at least
+ * `off`. Returns 0, or -1 if the flash cannot be read. */
+int speiz_flash_find_end(const speiz_flash_t *flash, uint32_t block, uint32_t off, uint32_t *end);
 
 #endif

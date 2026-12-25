@@ -5,9 +5,11 @@
 #include "speiz.h"
 #include "speiz_chunk.h"
 
+#define SPEIZ_RING_WRITE_FAILED 1
+
 typedef struct speiz_ring {
   const speiz_flash_t *flash;
-  speiz_place_t newest; /* where the first chunk of the newest block is */
+  speiz_place_t newest; /* the newest block, and where its last valid chunk ends */
   uint32_t next_block;
   uint32_t next_seq;
   bool empty;
@@ -18,7 +20,7 @@ typedef struct speiz_ring {
 int speiz_ring_scan(speiz_ring_t *ring, const speiz_flash_t *flash);
 
 /* Starts a new block and drops the oldest one if the ring is full. Returns 0, or
- * SPEIZ_FLASH_WRITE_FAILED if the block does not work and the next call will try the one after it.
+ * SPEIZ_RING_WRITE_FAILED if the block does not work and the next call will try the one after it.
  * Returns -1 if the flash cannot be read or only the newest block is left, which is never erased.
  */
 int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t first_time,
