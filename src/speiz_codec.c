@@ -37,14 +37,14 @@ static uint32_t open_numbers(speiz_rlgr_t *rlgr, speiz_bit_reader_t *bits) {
 
 void speiz_encoder_init(speiz_encoder_t *encoder, uint8_t *payload, uint16_t capacity) {
   memset(encoder, 0, sizeof *encoder);
-  encoder->payload = payload;
+  encoder->value_bits = (speiz_bit_writer_t){payload + COUNT_SIZE, 0, SPEIZ_FORWARDS};
+  encoder->time_bits = (speiz_bit_writer_t){payload + capacity - 1, 0, SPEIZ_BACKWARDS};
   encoder->capacity = capacity;
 }
 
 static void start_payload(speiz_encoder_t *encoder, uint64_t time, uint32_t value) {
-  uint8_t *last_byte = encoder->payload + encoder->capacity - 1;
-  encoder->value_bits = (speiz_bit_writer_t){encoder->payload + COUNT_SIZE, 0, SPEIZ_FORWARDS};
-  encoder->time_bits = (speiz_bit_writer_t){last_byte, 0, SPEIZ_BACKWARDS};
+  encoder->value_bits.bits_used = 0;
+  encoder->time_bits.bits_used = 0;
   encoder->first_time = time;
   start_numbers(&encoder->values, &encoder->value_bits, zigzag(value));
 }
@@ -93,7 +93,7 @@ uint16_t speiz_encoder_finish(speiz_encoder_t *encoder) {
   speiz_rlgr_finish(&encoder->values, &encoder->value_bits);
   speiz_rlgr_finish(&encoder->times, &encoder->time_bits);
 
-  uint8_t *payload = encoder->payload;
+  uint8_t *payload = encoder->value_bits.first - COUNT_SIZE;
   uint32_t times_off = COUNT_SIZE + bytes_for(encoder->value_bits.bits_used);
   uint32_t times_size = bytes_for(encoder->time_bits.bits_used);
   memmove(payload + times_off, payload + encoder->capacity - times_size, times_size);
@@ -112,7 +112,6 @@ void speiz_decoder_init(speiz_decoder_t *decoder, const uint8_t *payload, uint16
   decoder->value_bits = (speiz_bit_reader_t){payload + COUNT_SIZE, size, 0, SPEIZ_FORWARDS};
   decoder->time_bits = (speiz_bit_reader_t){payload + payload_size - 1, size, 0, SPEIZ_BACKWARDS};
   decoder->time = first_time;
-  decoder->payload_size = payload_size;
   decoder->count = (uint16_t)(payload[0] + 1);
 }
 
@@ -124,9 +123,8 @@ static uint32_t next_step(speiz_decoder_t *decoder) {
 }
 
 static bool read_too_much(const speiz_decoder_t *decoder) {
-  return COUNT_SIZE + bytes_for(decoder->value_bits.bits_used) +
-             bytes_for(decoder->time_bits.bits_used) >
-         decoder->payload_size;
+  return bytes_for(decoder->value_bits.bits_used) + bytes_for(decoder->time_bits.bits_used) >
+         decoder->value_bits.size;
 }
 
 int speiz_decoder_next(speiz_decoder_t *decoder, uint64_t *time, int32_t *value) {

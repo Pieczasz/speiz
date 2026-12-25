@@ -7,7 +7,6 @@
 
 typedef struct speiz_ring {
   const speiz_flash_t *flash;
-  uint32_t oldest_block;
   uint32_t newest_block;
   uint32_t newest_boot_id;
   uint32_t newest_schema_hash;
@@ -16,8 +15,8 @@ typedef struct speiz_ring {
   bool empty;
 } speiz_ring_t;
 
-/* Returns 0, or -1 if the flash settings are unusable or the flash cannot be read. The oldest and
- * newest fields mean nothing while the ring is empty. */
+/* Returns 0, or -1 if the flash settings are unusable or the flash cannot be read. The newest
+ * fields mean nothing while the ring is empty. */
 int speiz_ring_scan(speiz_ring_t *ring, const speiz_flash_t *flash);
 
 /* Starts a new block and drops the oldest one if the ring is full. Returns 0, or 1 if that block

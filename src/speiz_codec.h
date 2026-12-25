@@ -14,15 +14,14 @@
  * backwards from the last byte. This way both can grow in one buffer while samples arrive, and the
  * reader finds both without a stored length. */
 typedef struct speiz_encoder {
-  uint8_t *payload;
-  speiz_bit_writer_t value_bits;
-  speiz_bit_writer_t time_bits;
-  speiz_rlgr_t values;
-  speiz_rlgr_t times;
   uint64_t first_time;
   uint64_t last_time;
   uint32_t last_step;
   uint32_t last_value;
+  speiz_bit_writer_t value_bits;
+  speiz_bit_writer_t time_bits;
+  speiz_rlgr_t values;
+  speiz_rlgr_t times;
   uint16_t capacity;
   uint16_t count;
 } speiz_encoder_t;
@@ -35,7 +34,6 @@ typedef struct speiz_decoder {
   uint64_t time;
   uint32_t step;
   uint32_t value;
-  uint16_t payload_size;
   uint16_t count;
   uint16_t index;
 } speiz_decoder_t;

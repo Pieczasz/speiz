@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 #include "flash_ram.h"
 
+#include "speiz_bytes.h"
+
 #include <string.h>
 
 static uint8_t *block_start(const speiz_flash_ram_t *ram, uint32_t block) {
@@ -9,15 +11,6 @@ static uint8_t *block_start(const speiz_flash_ram_t *ram, uint32_t block) {
 
 static bool in_range(const speiz_flash_ram_t *ram, uint32_t block, uint32_t off, uint32_t len) {
   return block < ram->block_count && off <= ram->block_size && len <= ram->block_size - off;
-}
-
-static bool is_erased(const uint8_t *bytes, uint32_t len) {
-  for (uint32_t i = 0; i < len; i++) {
-    if (bytes[i] != 0xFF) {
-      return false;
-    }
-  }
-  return true;
 }
 
 static bool power_survives_one_unit(speiz_flash_ram_t *ram) {

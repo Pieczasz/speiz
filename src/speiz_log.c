@@ -107,7 +107,9 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
 }
 
 speiz_log_cursor_t speiz_log_begin(const speiz_log_t *log) {
-  return (speiz_log_cursor_t){.block = log->ring.oldest_block};
+  /* Half the number range back, so that every block of the ring counts as newer. */
+  return (speiz_log_cursor_t){.block = log->ring.next_block,
+                              .block_seq = log->ring.next_seq - 0x80000000u};
 }
 
 static int enter_block(const speiz_log_t *log, speiz_log_cursor_t *cursor) {
@@ -119,8 +121,7 @@ static int enter_block(const speiz_log_t *log, speiz_log_cursor_t *cursor) {
     return -1;
   }
   /* A block that could not be erased keeps its old header, long after its neighbours moved on. */
-  if (state == SPEIZ_BLOCK_VALID && (cursor->block == log->ring.oldest_block ||
-                                     speiz_block_seq_newer(header.block_seq, cursor->block_seq))) {
+  if (state == SPEIZ_BLOCK_VALID && speiz_block_seq_newer(header.block_seq, cursor->block_seq)) {
     cursor->block_seq = header.block_seq;
     cursor->boot_id = header.boot_id;
     cursor->off = SPEIZ_BLOCK_HEADER_SIZE;
@@ -161,14 +162,13 @@ int speiz_log_next(const speiz_log_t *log, speiz_log_cursor_t *cursor, speiz_log
       continue;
     }
 
-    uint32_t chunk_off = cursor->off;
-    cursor->off += speiz_chunk_size_on_flash(flash, entry->header.payload_size);
+    entry->block = cursor->block;
+    entry->payload_off = cursor->off + SPEIZ_CHUNK_HEADER_SIZE;
     entry->boot_id = cursor->boot_id + entry->header.restarts;
+    cursor->off += speiz_chunk_size_on_flash(flash, entry->header.payload_size);
     if (state == SPEIZ_CHUNK_VALID && !is_second_copy(cursor, entry)) {
       cursor->last_crc = entry->header.content_crc;
       cursor->last_boot_id = entry->boot_id;
-      entry->block = cursor->block;
-      entry->payload_off = chunk_off + SPEIZ_CHUNK_HEADER_SIZE;
       return 1;
     }
   }

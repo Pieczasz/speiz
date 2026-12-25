@@ -30,8 +30,8 @@ void speiz_chunk_seal(uint8_t *chunk, const speiz_chunk_header_t *header) {
 
 uint32_t speiz_chunk_size_on_flash(const speiz_flash_t *flash, uint16_t payload_size) {
   uint32_t size = SPEIZ_CHUNK_HEADER_SIZE + payload_size;
-  uint32_t partial_unit = size % flash->prog_size;
-  return partial_unit == 0 ? size : size + flash->prog_size - partial_unit;
+  uint32_t low_bits = flash->prog_size - 1u;
+  return (size + low_bits) & ~low_bits;
 }
 
 bool speiz_chunk_fits(const speiz_flash_t *flash, uint16_t payload_size, uint32_t space) {

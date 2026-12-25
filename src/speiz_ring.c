@@ -3,9 +3,12 @@
 
 #include "speiz_flash.h"
 
+/* Sizes are rounded without a division, because a Cortex-M0 has no instruction for it. */
+static bool is_power_of_two(uint32_t number) { return number != 0 && (number & (number - 1)) == 0; }
+
 static bool is_usable(const speiz_flash_t *flash) {
   return flash->block_count >= 2 && flash->block_size > SPEIZ_BLOCK_HEADER_SIZE &&
-         flash->prog_size != 0 && SPEIZ_BLOCK_HEADER_SIZE % flash->prog_size == 0;
+         is_power_of_two(flash->prog_size) && flash->prog_size <= SPEIZ_BLOCK_HEADER_SIZE;
 }
 
 int speiz_ring_read_header(const speiz_flash_t *flash, uint32_t block, speiz_block_state_t *state,
@@ -32,23 +35,6 @@ static void set_newest(speiz_ring_t *ring, uint32_t block, const speiz_block_hea
   ring->next_seq = header->block_seq + 1;
 }
 
-static int find_oldest_from(speiz_ring_t *ring, uint32_t block) {
-  while (block != ring->newest_block) {
-    speiz_block_state_t state;
-    speiz_block_header_t header;
-
-    if (speiz_ring_read_header(ring->flash, block, &state, &header) != 0) {
-      return -1;
-    }
-    if (state == SPEIZ_BLOCK_VALID) {
-      break;
-    }
-    block = speiz_ring_block_after(ring, block);
-  }
-  ring->oldest_block = block;
-  return 0;
-}
-
 int speiz_ring_scan(speiz_ring_t *ring, const speiz_flash_t *flash) {
   if (!is_usable(flash)) {
     return -1;
@@ -68,14 +54,13 @@ int speiz_ring_scan(speiz_ring_t *ring, const speiz_flash_t *flash) {
       set_newest(ring, block, &header);
     }
   }
-  return ring->empty ? 0 : find_oldest_from(ring, ring->next_block);
+  return 0;
 }
 
 int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t t_base,
                        uint32_t schema_hash) {
   const speiz_flash_t *flash = ring->flash;
   uint32_t block = ring->next_block;
-  uint32_t block_after = speiz_ring_block_after(ring, block);
   speiz_block_state_t state;
   speiz_block_header_t header;
   uint8_t bytes[SPEIZ_BLOCK_HEADER_SIZE];
@@ -83,12 +68,9 @@ int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t t_base,
   if (speiz_ring_read_header(flash, block, &state, &header) != 0) {
     return -1;
   }
+  ring->next_block = speiz_ring_block_after(ring, block);
   if (state == SPEIZ_BLOCK_UNSUPPORTED) {
-    ring->next_block = block_after;
     return 1;
-  }
-  if (!ring->empty && block == ring->oldest_block && find_oldest_from(ring, block_after) != 0) {
-    return -1;
   }
 
   header = (speiz_block_header_t){.block_seq = ring->next_seq,
@@ -98,16 +80,12 @@ int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t t_base,
   speiz_block_header_encode(&header, bytes);
 
   /* A failed block may still hold a valid header, so its number must not be used again. */
-  ring->next_block = block_after;
   ring->next_seq++;
   if (flash->erase(flash->ctx, block) != 0 ||
       speiz_flash_write(flash, block, 0, bytes, sizeof bytes) != 0) {
     return 1;
   }
 
-  if (ring->empty) {
-    ring->oldest_block = block;
-  }
   set_newest(ring, block, &header);
   return 0;
 }

@@ -209,7 +209,7 @@ static void test_damaged_block_header_loses_only_that_block(void) {
   open_log();
   append_ok(1, 20);
   uint32_t count = read_all(numbers_before);
-  uint32_t damaged = speiz_ring_block_after(&log_.ring, log_.ring.oldest_block);
+  uint32_t damaged = speiz_ring_block_after(&log_.ring, log_.ring.next_block);
   uint32_t lost = chunks_in_block(damaged);
   TEST_ASSERT_GREATER_THAN_UINT32(0, lost);
 
@@ -229,11 +229,10 @@ static void cut_power_during_append(uint32_t filled, uint16_t prog_size, bool re
     uint32_t in_next_block = filled == 0 ? 0 : chunks_in_block(next_block);
 
     uint32_t erase_calls = ram.erase_calls;
-    uint32_t oldest_block = log_.ring.oldest_block;
     speiz_flash_ram_cut_power_after(&ram, cut);
     int result = append(filled + 1);
     bool erased = ram.erase_calls > erase_calls;
-    bool given_up = log_.ring.oldest_block != oldest_block;
+    bool given_up = log_.ring.next_block != next_block;
     uint32_t lost = (reopen ? erased : given_up) ? in_next_block : 0;
     speiz_flash_ram_power_on(&ram);
     if (result == 0) {

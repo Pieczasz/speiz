@@ -65,17 +65,17 @@ static void test_decode_gives_back_what_was_encoded(void) {
   TEST_ASSERT_EQUAL_HEX32(EXAMPLE.schema_hash, decoded.schema_hash);
 }
 
-static void test_decode_recognises_erased_flash(void) {
+static void test_decode_rejects_erased_flash(void) {
   uint8_t bytes[SPEIZ_BLOCK_HEADER_SIZE];
   speiz_block_header_t decoded;
   memset(bytes, 0xFF, sizeof bytes);
-  TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_ERASED, speiz_block_header_decode(bytes, &decoded));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_NONE, speiz_block_header_decode(bytes, &decoded));
 }
 
 static void test_decode_rejects_zeroed_flash(void) {
   uint8_t bytes[SPEIZ_BLOCK_HEADER_SIZE] = {0};
   speiz_block_header_t decoded;
-  TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_CORRUPT, speiz_block_header_decode(bytes, &decoded));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_NONE, speiz_block_header_decode(bytes, &decoded));
 }
 
 static void test_decode_rejects_every_single_flipped_bit(void) {
@@ -85,7 +85,7 @@ static void test_decode_rejects_every_single_flipped_bit(void) {
 
   for (unsigned bit = 0; bit < SPEIZ_BLOCK_HEADER_SIZE * 8; bit++) {
     bytes[bit / 8] ^= (uint8_t)(1u << (bit % 8));
-    TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_CORRUPT, speiz_block_header_decode(bytes, &decoded));
+    TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_NONE, speiz_block_header_decode(bytes, &decoded));
     bytes[bit / 8] ^= (uint8_t)(1u << (bit % 8));
   }
 }
@@ -142,7 +142,7 @@ static void test_header_survives_a_trip_through_flash(void) {
   TEST_ASSERT_EQUAL_HEX32(EXAMPLE.block_seq, decoded.block_seq);
 
   TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, 1, 0, read_back, sizeof read_back));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_ERASED, speiz_block_header_decode(read_back, &decoded));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_NONE, speiz_block_header_decode(read_back, &decoded));
 }
 
 static void test_a_header_cut_off_by_a_power_failure_is_never_valid(void) {
@@ -157,8 +157,7 @@ static void test_a_header_cut_off_by_a_power_failure_is_never_valid(void) {
     speiz_flash_ram_power_on(&ram);
 
     TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, 0, 0, read_back, sizeof read_back));
-    speiz_block_state_t expected = units == 0 ? SPEIZ_BLOCK_ERASED : SPEIZ_BLOCK_CORRUPT;
-    TEST_ASSERT_EQUAL_INT(expected, speiz_block_header_decode(read_back, &decoded));
+    TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_NONE, speiz_block_header_decode(read_back, &decoded));
   }
 }
 
@@ -167,7 +166,7 @@ int main(void) {
   RUN_TEST(test_encode_writes_every_field_at_its_offset);
   RUN_TEST(test_encode_ends_with_the_crc_of_the_first_28_bytes);
   RUN_TEST(test_decode_gives_back_what_was_encoded);
-  RUN_TEST(test_decode_recognises_erased_flash);
+  RUN_TEST(test_decode_rejects_erased_flash);
   RUN_TEST(test_decode_rejects_zeroed_flash);
   RUN_TEST(test_decode_rejects_every_single_flipped_bit);
   RUN_TEST(test_decode_reports_another_major_version);

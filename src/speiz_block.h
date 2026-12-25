@@ -18,8 +18,7 @@ typedef struct speiz_block_header {
 
 typedef enum speiz_block_state {
   SPEIZ_BLOCK_VALID,
-  SPEIZ_BLOCK_ERASED,
-  SPEIZ_BLOCK_CORRUPT,
+  SPEIZ_BLOCK_NONE, /* erased or damaged */
   SPEIZ_BLOCK_UNSUPPORTED,
 } speiz_block_state_t;
 

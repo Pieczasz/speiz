@@ -45,11 +45,20 @@ static uint32_t used_blocks(void) {
   return used;
 }
 
+static uint32_t oldest_block(void) {
+  uint32_t block = ring.next_block;
+  speiz_block_header_t header;
+  while (speiz_block_header_decode(memory + block * BLOCK_SIZE, &header) != SPEIZ_BLOCK_VALID) {
+    block = speiz_ring_block_after(&ring, block);
+  }
+  return block;
+}
+
 static void expect_ring(uint32_t used, uint32_t oldest, uint32_t newest, uint32_t newest_seq) {
   TEST_ASSERT_EQUAL_INT(0, speiz_ring_scan(&ring, &flash));
   TEST_ASSERT_FALSE(ring.empty);
   TEST_ASSERT_EQUAL_UINT32(used, used_blocks());
-  TEST_ASSERT_EQUAL_UINT32(oldest, ring.oldest_block);
+  TEST_ASSERT_EQUAL_UINT32(oldest, oldest_block());
   TEST_ASSERT_EQUAL_UINT32(newest, ring.newest_block);
   TEST_ASSERT_EQUAL_HEX32(newest_seq + 1, ring.next_seq);
 }
@@ -142,7 +151,6 @@ static void expect_same_as_a_fresh_scan(void) {
   speiz_ring_t fresh;
   TEST_ASSERT_EQUAL_INT(0, speiz_ring_scan(&fresh, &flash));
   TEST_ASSERT_EQUAL_INT(fresh.empty, ring.empty);
-  TEST_ASSERT_EQUAL_UINT32(fresh.oldest_block, ring.oldest_block);
   TEST_ASSERT_EQUAL_UINT32(fresh.newest_block, ring.newest_block);
   TEST_ASSERT_EQUAL_UINT32(fresh.next_block, ring.next_block);
   TEST_ASSERT_EQUAL_HEX32(fresh.next_seq, ring.next_seq);
