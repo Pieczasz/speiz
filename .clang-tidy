@@ -1,0 +1,24 @@
+# Checks that find mistakes. Layout is decided by clang-format.
+# Turned off: bit operations on small unsigned types (promoted to int, but always safe here), and
+# rules that ask for longer code without making it clearer.
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  misc-*,
+  performance-*,
+  portability-*,
+  readability-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-signed-bitwise,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  -misc-include-cleaner,
+  -readability-identifier-length,
+  -readability-implicit-bool-conversion,
+  -readability-magic-numbers,
+  -readability-math-missing-parentheses,
+  -readability-non-const-parameter,
+  -readability-trailing-comma,
+  -readability-uppercase-literal-suffix
+WarningsAsErrors: '*'

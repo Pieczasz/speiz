@@ -2,7 +2,7 @@
 #
 # New files are picked up automatically:
 #   src/*.c, src/*/*.c   the library
-#   port/*.c             host backends (RAM fake flash, POSIX file); linked into tests only
+#   port/*.c             host backends (RAM fake flash); linked into tests only
 #   tests/test_*.c       one Unity test program per file
 
 BUILD        ?= build
@@ -13,6 +13,7 @@ NM           ?= nm
 ARM_CC       ?= arm-none-eabi-gcc
 ARM_SIZE     ?= $(patsubst %gcc,%size,$(ARM_CC))
 CLANG_FORMAT ?= clang-format
+CLANG_TIDY   ?= clang-tidy
 QEMU         ?= qemu-system-arm
 RUSTC        ?= rustc
 
@@ -58,7 +59,7 @@ A_OBJ := $(LIB_SRC:%.c=$(A)/%.o)
 T_BIN := $(TEST_SRC:tests/%.c=$(T)/%)
 Q_RUN := $(TEST_SRC:tests/%.c=$(Q)/%.run)
 
-.PHONY: all lib test test-cpp test-rust test-m0 $(Q_RUN) coverage size check-symbols format format-check ci clean help
+.PHONY: all lib test test-cpp test-rust test-m0 $(Q_RUN) coverage size check-symbols format format-check lint ci clean help
 .DEFAULT_GOAL := all
 # Keep object files between runs instead of deleting them as intermediates.
 .SECONDARY:
@@ -131,7 +132,7 @@ $(Q_RUN): $(Q)/%.run: $(Q)/%.elf
 	  -semihosting-config enable=on,target=native -kernel $< </dev/null
 
 $(Q)/%.elf: tests/%.c tests/unity/unity.c $(LIB_SRC) $(PORT_SRC) port/qemu/startup.c port/qemu/microbit.ld \
-            $(wildcard include/*.h src/*.h port/*.h)
+            $(wildcard include/*.h src/*.h port/*.h tests/*.h)
 	@mkdir -p $(@D)
 	$(ARM_CC) $(STD) $(TESTWARN) -mcpu=cortex-m0 -mthumb -Os -ffunction-sections -fdata-sections \
 	  -DUNITY_SUPPORT_64 -Iinclude -Isrc -Iport -Itests/unity --specs=nano.specs --specs=rdimon.specs \
@@ -162,7 +163,10 @@ format: ## Reformat the sources with clang-format
 format-check: ## Fail if a source file is not formatted
 	$(CLANG_FORMAT) --dry-run --Werror $(FMT_SRC)
 
-ci: format-check test test-cpp test-rust check-symbols size ## Everything the GitHub workflow runs
+lint: ## Look for mistakes with clang-tidy
+	$(CLANG_TIDY) --quiet $(LIB_SRC) $(PORT_SRC) -- $(STD) -Iinclude -Isrc -Iport
+
+ci: format-check lint test test-cpp test-rust check-symbols size ## The quick checks. GitHub also runs test-m0, coverage and CMake
 
 clean: ## Remove the build directory
 	rm -rf $(BUILD)
