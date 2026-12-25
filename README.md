@@ -3,9 +3,9 @@
 A small C99 library that keeps compressed sensor history in a crash-safe ring on microcontroller
 flash, until the device can upload it. No heap, no operating system, a few kilobytes of code.
 
-**Status: early development, not usable yet.** Chunks of data from several series can be stored in
-a ring of flash blocks and read back after a power cut, also when a flash block wears out.
-Compression and the public API come next.
+**Status: early development, not usable yet.** Samples from several series can be compressed, stored
+in a ring of flash blocks and read back after a power cut, also when a flash block wears out. The
+public API comes next.
 
 ## Who it is for
 
