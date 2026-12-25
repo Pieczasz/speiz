@@ -34,12 +34,13 @@ make coverage       # fail below 100% line, branch and MC/DC coverage (needs GCC
 make size           # cross-compile for Cortex-M0+ and check the 8 KB flash budget
 make check-symbols  # fail if the library references malloc, printf and friends
 make format         # clang-format the sources
-make ci             # everything the GitHub workflow runs
+make lint           # look for mistakes with clang-tidy
+make ci             # the quick checks, GitHub also runs test-m0, coverage and CMake
 make help
 ```
 
-Needs `gcc` or `clang`, GNU `make` and `clang-format`. `make test-cpp` needs a C++ compiler (`gcc-c++`
-on Fedora, `g++` on Debian and Ubuntu). `make size` also needs the Arm toolchain:
+Needs `gcc` or `clang`, GNU `make`, `clang-format` and `clang-tidy`. `make test-cpp` needs a C++
+compiler (`gcc-c++` on Fedora, `g++` on Debian and Ubuntu), `make test-rust` needs `rustc`. `make size` also needs the Arm toolchain:
 
 ```sh
 sudo dnf install arm-none-eabi-gcc-cs arm-none-eabi-newlib          # Fedora
@@ -53,10 +54,11 @@ sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi          # Debian, Ub
 |---|---|
 | `include/speiz.h` | The only public header |
 | `src/` | The library. Every `.c` file here is built into `libspeiz.a` and counted against the size budget |
-| `port/` | Host backends such as a RAM fake flash. Linked into the tests, not into the library |
+| `port/` | A fake flash in RAM, and start-up code for the simulated board. Only used by the tests |
 | `tests/test_*.c` | One Unity test program per file; `make test` finds them by name |
 | `tests/unity/` | Unity 2.7.0, vendored (MIT) |
-| `docs/`, `examples/`, `tools/` | Format description, board examples, PC-side tools |
+| `tools/` | Scripts for development |
+| `docs/`, `examples/` | Still empty |
 
 To add a test, create `tests/test_something.c` with its own `main` (copy `tests/test_speiz.c`).
 To add library code, create a file under `src/`. Neither needs a Makefile change.
