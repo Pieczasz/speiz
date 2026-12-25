@@ -19,8 +19,12 @@ typedef struct speiz_ring {
  * fields mean nothing while the ring is empty. */
 int speiz_ring_scan(speiz_ring_t *ring, const speiz_flash_t *flash);
 
-/* Starts a new block and drops the oldest one if the ring is full. Returns 0, or 1 if that block
- * cannot be used and the next call will try the one after it, or -1 if the flash cannot be read. */
+/* The block did not store what was written to it. The next call tries the one after it. */
+#define SPEIZ_BLOCK_FAILED 1
+
+/* Starts a new block and drops the oldest one if the ring is full. Returns 0, SPEIZ_BLOCK_FAILED,
+ * or -1 if the flash cannot be read or only the newest block is left. That one is never erased, so
+ * a broken connection cannot destroy the whole history. */
 int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t t_base, uint32_t schema_hash);
 
 uint32_t speiz_ring_block_after(const speiz_ring_t *ring, uint32_t block);

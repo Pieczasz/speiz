@@ -57,33 +57,47 @@ int speiz_ring_scan(speiz_ring_t *ring, const speiz_flash_t *flash) {
   return 0;
 }
 
+/* Data of another format version is kept, so that going back to that firmware still works. */
+static int skip_unsupported_blocks(speiz_ring_t *ring) {
+  for (uint32_t i = 0; i < ring->flash->block_count; i++) {
+    speiz_block_state_t state;
+    speiz_block_header_t header;
+
+    if (!ring->empty && ring->next_block == ring->newest_block) {
+      return -1;
+    }
+    if (speiz_ring_read_header(ring->flash, ring->next_block, &state, &header) != 0) {
+      return -1;
+    }
+    if (state != SPEIZ_BLOCK_UNSUPPORTED) {
+      return 0;
+    }
+    ring->next_block = speiz_ring_block_after(ring, ring->next_block);
+  }
+  return -1;
+}
+
 int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t t_base,
                        uint32_t schema_hash) {
-  const speiz_flash_t *flash = ring->flash;
-  uint32_t block = ring->next_block;
-  speiz_block_state_t state;
-  speiz_block_header_t header;
-  uint8_t bytes[SPEIZ_BLOCK_HEADER_SIZE];
-
-  if (speiz_ring_read_header(flash, block, &state, &header) != 0) {
+  if (skip_unsupported_blocks(ring) != 0) {
     return -1;
   }
-  ring->next_block = speiz_ring_block_after(ring, block);
-  if (state == SPEIZ_BLOCK_UNSUPPORTED) {
-    return 1;
-  }
 
-  header = (speiz_block_header_t){.block_seq = ring->next_seq,
-                                  .boot_id = boot_id,
-                                  .t_base = t_base,
-                                  .schema_hash = schema_hash};
+  const speiz_flash_t *flash = ring->flash;
+  uint32_t block = ring->next_block;
+  speiz_block_header_t header = {.block_seq = ring->next_seq,
+                                 .boot_id = boot_id,
+                                 .t_base = t_base,
+                                 .schema_hash = schema_hash};
+  uint8_t bytes[SPEIZ_BLOCK_HEADER_SIZE];
   speiz_block_header_encode(&header, bytes);
 
   /* A failed block may still hold a valid header, so its number must not be used again. */
+  ring->next_block = speiz_ring_block_after(ring, block);
   ring->next_seq++;
   if (flash->erase(flash->ctx, block) != 0 ||
       speiz_flash_write(flash, block, 0, bytes, sizeof bytes) != 0) {
-    return 1;
+    return SPEIZ_BLOCK_FAILED;
   }
 
   set_newest(ring, block, &header);
