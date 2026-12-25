@@ -58,7 +58,8 @@ sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi          # Debian, Ub
 | `tests/test_*.c` | One Unity test program per file; `make test` finds them by name |
 | `tests/unity/` | Unity 2.7.0, vendored (MIT) |
 | `tools/` | Scripts for development |
-| `docs/`, `examples/` | Still empty |
+| `docs/ideas/` | Ways to make speiz faster later |
+| `examples/` | Still empty |
 
 To add a test, create `tests/test_something.c` with its own `main` (copy `tests/test_speiz.c`).
 To add library code, create a file under `src/`. Neither needs a Makefile change.

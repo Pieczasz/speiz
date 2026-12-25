@@ -1,0 +1,132 @@
+diff --git a/src/speiz_bits.c b/src/speiz_bits.c
+index 172d0ea..8633c6d 100644
+--- a/src/speiz_bits.c
++++ b/src/speiz_bits.c
+@@ -1,32 +1,52 @@
+ /* SPDX-License-Identifier: MIT */
+ #include "speiz_bits.h"
+ 
++static uint32_t smaller(uint32_t a, uint32_t b) { return a < b ? a : b; }
++
+ void speiz_put_bits(speiz_bit_writer_t *writer, uint32_t value, uint32_t count) {
+   while (count > 0) {
+-    count--;
+-    int32_t index = writer->bits_used / 8;
+-    uint8_t *byte = &writer->first[writer->direction * index];
+-    uint32_t bit_in_byte = writer->bits_used % 8u;
+-    if (bit_in_byte == 0) {
++    uint8_t *byte = writer->first + writer->direction * (writer->bits_used / 8);
++    uint32_t free_bits = 8 - writer->bits_used % 8u;
++    uint32_t part = smaller(count, free_bits);
++    if (free_bits == 8) {
+       *byte = 0;
+     }
+-    uint32_t bit = (value >> count) & 1u;
+-    *byte |= (uint8_t)(bit << (7 - bit_in_byte));
+-    writer->bits_used++;
++    count -= part;
++    uint32_t bits = (value >> count) & ((1u << part) - 1);
++    *byte |= (uint8_t)(bits << (free_bits - part));
++    writer->bits_used = (uint16_t)(writer->bits_used + part);
+   }
+ }
+ 
++static uint32_t current_byte(const speiz_bit_reader_t *reader) {
++  int32_t index = reader->bits_used / 8;
++  return index < reader->size ? reader->first[reader->direction * index] : 0;
++}
++
++static uint32_t next_bit(speiz_bit_reader_t *reader) {
++  uint32_t bit = (current_byte(reader) >> (7 - reader->bits_used % 8u)) & 1u;
++  reader->bits_used++;
++  return bit;
++}
++
++uint32_t speiz_get_ones(speiz_bit_reader_t *reader, uint32_t max) {
++  uint32_t ones = 0;
++  while (ones < max && next_bit(reader) == 1) {
++    ones++;
++  }
++  return ones;
++}
++
+ uint32_t speiz_get_bits(speiz_bit_reader_t *reader, uint32_t count) {
+   uint32_t value = 0;
+ 
+-  for (; count > 0; count--) {
+-    value <<= 1;
+-    int32_t index = reader->bits_used / 8;
+-    if (index < reader->size) {
+-      uint32_t byte = reader->first[reader->direction * index];
+-      value |= (byte >> (7 - reader->bits_used % 8u)) & 1u;
+-    }
+-    reader->bits_used++;
++  while (count > 0) {
++    uint32_t unread_bits = 8 - reader->bits_used % 8u;
++    uint32_t part = smaller(count, unread_bits);
++    uint32_t bits = (current_byte(reader) >> (unread_bits - part)) & ((1u << part) - 1);
++    value = (value << part) | bits;
++    count -= part;
++    reader->bits_used = (uint16_t)(reader->bits_used + part);
+   }
+   return value;
+ }
+diff --git a/src/speiz_bits.h b/src/speiz_bits.h
+index 3ea87a0..10b1134 100644
+--- a/src/speiz_bits.h
++++ b/src/speiz_bits.h
+@@ -27,4 +27,7 @@ void speiz_put_bits(speiz_bit_writer_t *writer, uint32_t value, uint32_t count);
+ /* Bits after the end read as 0 and still count as used, so the caller can notice them. */
+ uint32_t speiz_get_bits(speiz_bit_reader_t *reader, uint32_t count);
+ 
++/* Counts the ones before the next 0 and skips that 0 too. Stops early after `max` ones. */
++uint32_t speiz_get_ones(speiz_bit_reader_t *reader, uint32_t max);
++
+ #endif
+diff --git a/src/speiz_rlgr.c b/src/speiz_rlgr.c
+index 220897c..6e5dec1 100644
+--- a/src/speiz_rlgr.c
++++ b/src/speiz_rlgr.c
+@@ -62,12 +62,9 @@ static void put_number(speiz_rlgr_t *rlgr, speiz_bit_writer_t *writer, uint32_t
+ 
+ static uint32_t get_number(speiz_rlgr_t *rlgr, speiz_bit_reader_t *reader) {
+   uint32_t low_bits = rlgr->number_level / LEVELS_PER_BIT;
++  uint32_t ones = speiz_get_ones(reader, ESCAPE_ONES);
+   uint32_t number;
+-  uint32_t ones = 0;
+ 
+-  while (ones < ESCAPE_ONES && speiz_get_bits(reader, 1) == 1) {
+-    ones++;
+-  }
+   if (ones < ESCAPE_ONES) {
+     number = (ones << low_bits) | speiz_get_bits(reader, low_bits);
+   } else {
+diff --git a/tests/test_bits.c b/tests/test_bits.c
+index 189775d..5c386ba 100644
+--- a/tests/test_bits.c
++++ b/tests/test_bits.c
+@@ -60,6 +60,17 @@ static void test_bits_after_the_end_are_zero_but_count_as_used(void) {
+   TEST_ASSERT_EQUAL_UINT16(12, reader.bits_used);
+ }
+ 
++static void test_counting_ones_stops_after_a_zero_or_at_the_maximum(void) {
++  speiz_bit_reader_t reader = {.first = bytes, .size = 2, .direction = SPEIZ_FORWARDS};
++  bytes[0] = 0xEF;
++  TEST_ASSERT_EQUAL_UINT32(3, speiz_get_ones(&reader, 16));
++  TEST_ASSERT_EQUAL_UINT16(4, reader.bits_used);
++  TEST_ASSERT_EQUAL_UINT32(5, speiz_get_ones(&reader, 5));
++  TEST_ASSERT_EQUAL_UINT16(9, reader.bits_used);
++  TEST_ASSERT_EQUAL_UINT32(7, speiz_get_ones(&reader, 16));
++  TEST_ASSERT_EQUAL_UINT16(17, reader.bits_used);
++}
++
+ int main(void) {
+   UNITY_BEGIN();
+   RUN_TEST(test_bits_fill_bytes_from_the_highest_bit);
+@@ -67,5 +78,6 @@ int main(void) {
+   RUN_TEST(test_only_the_lowest_bits_are_written);
+   RUN_TEST(test_reading_returns_what_was_written);
+   RUN_TEST(test_bits_after_the_end_are_zero_but_count_as_used);
++  RUN_TEST(test_counting_ones_stops_after_a_zero_or_at_the_maximum);
+   return UNITY_END();
+ }
