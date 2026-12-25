@@ -31,6 +31,14 @@ jobs:
       - name: Check that a C++ program can use the library
         run: make test-cpp CC=${{ matrix.cc }} CXX=${{ matrix.cxx }}
 
+  rust:
+    name: Works from Rust
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustc --version
+      - run: make test-rust
+
   size:
     name: Cortex-M0+ size budget
     runs-on: ubuntu-latest

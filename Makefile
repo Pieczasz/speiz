@@ -14,6 +14,7 @@ ARM_CC       ?= arm-none-eabi-gcc
 ARM_SIZE     ?= $(patsubst %gcc,%size,$(ARM_CC))
 CLANG_FORMAT ?= clang-format
 QEMU         ?= qemu-system-arm
+RUSTC        ?= rustc
 
 # Flash budget for the library on Cortex-M0+, in bytes (.text + .data of the object files).
 SIZE_BUDGET  ?= 8192
@@ -57,7 +58,7 @@ A_OBJ := $(LIB_SRC:%.c=$(A)/%.o)
 T_BIN := $(TEST_SRC:tests/%.c=$(T)/%)
 Q_RUN := $(TEST_SRC:tests/%.c=$(Q)/%.run)
 
-.PHONY: all lib test test-cpp test-m0 $(Q_RUN) coverage size check-symbols format format-check ci clean help
+.PHONY: all lib test test-cpp test-rust test-m0 $(Q_RUN) coverage size check-symbols format format-check ci clean help
 .DEFAULT_GOAL := all
 # Keep object files between runs instead of deleting them as intermediates.
 .SECONDARY:
@@ -111,6 +112,13 @@ test-cpp: $(BUILD)/libspeiz.a ## Check that a C++ program can use the library
 	  echo "works from $$std"; \
 	done
 
+# ---------------------------------------------------------------- Rust
+test-rust: $(BUILD)/libspeiz.a ## Check that a Rust program can use the library
+	@mkdir -p $(BUILD)/rust
+	@$(RUSTC) --edition 2021 -D warnings -L $(BUILD) -l static=speiz \
+	  tests/rust/use_speiz.rs -o $(BUILD)/rust/use_speiz && $(BUILD)/rust/use_speiz
+	@echo "works from Rust"
+
 # ---------------------------------------------------------------- coverage (needs GCC 14 or newer)
 coverage: ## Fail unless the tests reach 100% line, branch and MC/DC coverage of src/
 	@sh tools/coverage.sh $(BUILD)/coverage
@@ -154,7 +162,7 @@ format: ## Reformat the sources with clang-format
 format-check: ## Fail if a source file is not formatted
 	$(CLANG_FORMAT) --dry-run --Werror $(FMT_SRC)
 
-ci: format-check test test-cpp check-symbols size ## Everything the GitHub workflow runs
+ci: format-check test test-cpp test-rust check-symbols size ## Everything the GitHub workflow runs
 
 clean: ## Remove the build directory
 	rm -rf $(BUILD)
