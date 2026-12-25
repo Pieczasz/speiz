@@ -20,7 +20,7 @@ struct Flash {
 
 extern "C" {
     fn speiz_flash_write(flash: *const Flash, block: u32, off: u32, data: *const u8, len: u32) -> c_int;
-    fn speiz_flash_check_erased(flash: *const Flash, block: u32, off: u32, erased: *mut bool) -> c_int;
+    fn speiz_flash_is_erased(flash: *const Flash, block: u32, off: u32) -> c_int;
 }
 
 extern "C" fn read(ctx: *mut c_void, block: u32, off: u32, buf: *mut c_void, len: u32) -> c_int {
@@ -44,9 +44,9 @@ extern "C" fn erase(ctx: *mut c_void, block: u32) -> c_int {
 }
 
 fn is_erased(flash: &Flash, block: u32) -> bool {
-    let mut erased = false;
-    assert_eq!(unsafe { speiz_flash_check_erased(flash, block, 0, &mut erased) }, 0);
-    erased
+    let result = unsafe { speiz_flash_is_erased(flash, block, 0) };
+    assert_ne!(result, -1);
+    result == 1
 }
 
 fn main() {

@@ -27,19 +27,19 @@ int speiz_flash_write(const speiz_flash_t *flash, uint32_t block, uint32_t off, 
   return 0;
 }
 
-int speiz_flash_check_erased(const speiz_flash_t *flash, uint32_t block, uint32_t off,
-                             bool *erased) {
+int speiz_flash_is_erased(const speiz_flash_t *flash, uint32_t block, uint32_t off) {
   uint8_t stored[BUFFER_SIZE];
 
-  *erased = true;
-  while (*erased && off < flash->block_size) {
+  while (off < flash->block_size) {
     uint32_t left = flash->block_size - off;
     uint32_t part = left < sizeof stored ? left : sizeof stored;
     if (flash->read(flash->ctx, block, off, stored, part) != 0) {
       return -1;
     }
-    *erased = is_erased(stored, part);
+    if (!is_erased(stored, part)) {
+      return 0;
+    }
     off += part;
   }
-  return 0;
+  return 1;
 }

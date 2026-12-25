@@ -13,10 +13,10 @@ static int resume(speiz_log_t *log) {
   bool intact = true;
 
   for (;;) {
-    speiz_chunk_state_t state;
     speiz_chunk_header_t header;
+    speiz_chunk_state_t state = speiz_chunk_check(flash, log->ring.newest_block, off, &header);
 
-    if (speiz_chunk_check(flash, log->ring.newest_block, off, &state, &header) != 0) {
+    if (state == SPEIZ_CHUNK_READ_ERROR) {
       return -1;
     }
     if (state == SPEIZ_CHUNK_NONE) {
@@ -36,11 +36,11 @@ static int resume(speiz_log_t *log) {
     return 0;
   }
 
-  bool erased;
-  if (speiz_flash_check_erased(flash, log->ring.newest_block, off, &erased) != 0) {
+  int erased = speiz_flash_is_erased(flash, log->ring.newest_block, off);
+  if (erased == -1) {
     return -1;
   }
-  if (erased) {
+  if (erased == 1) {
     log->write_off = off;
   }
   return 0;
@@ -116,10 +116,10 @@ speiz_log_cursor_t speiz_log_begin(const speiz_log_t *log) {
 
 static int enter_block(const speiz_log_t *log, speiz_log_cursor_t *cursor) {
   const speiz_flash_t *flash = log->ring.flash;
-  speiz_block_state_t state;
   speiz_block_header_t header;
+  speiz_block_state_t state = speiz_ring_read_header(flash, cursor->block, &header);
 
-  if (speiz_ring_read_header(flash, cursor->block, &state, &header) != 0) {
+  if (state == SPEIZ_BLOCK_READ_ERROR) {
     return -1;
   }
   /* A block that could not be erased keeps its old header, long after its neighbours moved on. */
@@ -146,12 +146,12 @@ int speiz_log_next(const speiz_log_t *log, speiz_log_cursor_t *cursor, speiz_log
   }
 
   for (;;) {
-    speiz_chunk_state_t state;
-
     if (cursor->off == 0 && enter_block(log, cursor) != 0) {
       return -1;
     }
-    if (speiz_chunk_check(flash, cursor->block, cursor->off, &state, &entry->header) != 0) {
+    speiz_chunk_state_t state =
+        speiz_chunk_check(flash, cursor->block, cursor->off, &entry->header);
+    if (state == SPEIZ_CHUNK_READ_ERROR) {
       return -1;
     }
 

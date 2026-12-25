@@ -65,28 +65,21 @@ static void test_failed_read_back_is_an_error(void) {
   }
 }
 
-static bool erased_from(uint32_t block, uint32_t off) {
-  bool erased;
-  TEST_ASSERT_EQUAL_INT(0, speiz_flash_check_erased(&flash, block, off, &erased));
-  return erased;
-}
-
 static void test_every_byte_up_to_the_end_must_be_erased(void) {
   for (uint32_t used = 0; used < BLOCK_SIZE; used++) {
     setUp();
     memory[BLOCK_SIZE + used] = 0xFE;
     for (uint32_t off = 0; off <= BLOCK_SIZE; off++) {
-      TEST_ASSERT_EQUAL(off > used, erased_from(1, off));
+      TEST_ASSERT_EQUAL_INT(off > used, speiz_flash_is_erased(&flash, 1, off));
     }
-    TEST_ASSERT_TRUE(erased_from(0, 0));
+    TEST_ASSERT_EQUAL_INT(1, speiz_flash_is_erased(&flash, 0, 0));
   }
 }
 
 static void test_read_error_is_not_mistaken_for_erased(void) {
-  bool erased;
   for (uint32_t reads = 0; reads < BLOCK_SIZE / 32; reads++) {
     speiz_flash_ram_fail_read_after(&ram, reads);
-    TEST_ASSERT_EQUAL_INT(-1, speiz_flash_check_erased(&flash, 1, 0, &erased));
+    TEST_ASSERT_EQUAL_INT(-1, speiz_flash_is_erased(&flash, 1, 0));
   }
 }
 

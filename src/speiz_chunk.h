@@ -24,6 +24,7 @@ typedef enum speiz_chunk_state {
   SPEIZ_CHUNK_VALID,
   SPEIZ_CHUNK_NONE,
   SPEIZ_CHUNK_CORRUPT,
+  SPEIZ_CHUNK_READ_ERROR,
 } speiz_chunk_state_t;
 
 /* Fills in the first SPEIZ_CHUNK_HEADER_SIZE bytes of `chunk`. The payload must already follow. */
@@ -37,8 +38,8 @@ bool speiz_chunk_fits(const speiz_flash_t *flash, uint16_t payload_size, uint32_
 
 /* Checks the chunk at `off`, payload included. CORRUPT has a payload_size that fits in the
  * block, so the chunk can be skipped. If the size itself is damaged, the later chunks in the block
- * are lost too. Returns 0, or -1 if the flash cannot be read. */
-int speiz_chunk_check(const speiz_flash_t *flash, uint32_t block, uint32_t off,
-                      speiz_chunk_state_t *state, speiz_chunk_header_t *header);
+ * are lost too. */
+speiz_chunk_state_t speiz_chunk_check(const speiz_flash_t *flash, uint32_t block, uint32_t off,
+                                      speiz_chunk_header_t *header);
 
 #endif

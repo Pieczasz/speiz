@@ -15,7 +15,6 @@ static uint8_t memory[BLOCK_SIZE * BLOCK_COUNT];
 static uint8_t chunk[SPEIZ_CHUNK_HEADER_SIZE + PAYLOAD_SIZE];
 static speiz_flash_ram_t ram;
 static speiz_flash_t flash;
-static speiz_chunk_state_t state;
 static speiz_chunk_header_t found;
 
 static const speiz_chunk_header_t EXAMPLE = {
@@ -37,8 +36,7 @@ void setUp(void) {
 void tearDown(void) {}
 
 static speiz_chunk_state_t check_at(uint32_t off) {
-  TEST_ASSERT_EQUAL_INT(0, speiz_chunk_check(&flash, 0, off, &state, &found));
-  return state;
+  return speiz_chunk_check(&flash, 0, off, &found);
 }
 
 static void test_seal_writes_every_field_at_its_offset(void) {
@@ -78,8 +76,7 @@ static void test_content_crc_is_the_same_for_every_try(void) {
   header.second_try = false;
   speiz_chunk_seal(chunk, &header);
   flash.prog(flash.ctx, 1, OFFSET, chunk, sizeof chunk);
-  TEST_ASSERT_EQUAL_INT(0, speiz_chunk_check(&flash, 1, OFFSET, &state, &found));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_CHUNK_VALID, state);
+  TEST_ASSERT_EQUAL_INT(SPEIZ_CHUNK_VALID, speiz_chunk_check(&flash, 1, OFFSET, &found));
   TEST_ASSERT_EQUAL_HEX32(content_crc, found.content_crc);
   TEST_ASSERT_FALSE(found.second_try);
 }
@@ -129,7 +126,7 @@ static void test_read_error_is_reported_at_every_read(void) {
   flash.prog(flash.ctx, 0, OFFSET, chunk, sizeof chunk);
   for (uint32_t failing = 0; failing < reads; failing++) {
     speiz_flash_ram_fail_read_after(&ram, failing);
-    TEST_ASSERT_EQUAL_INT(-1, speiz_chunk_check(&flash, 0, OFFSET, &state, &found));
+    TEST_ASSERT_EQUAL_INT(SPEIZ_CHUNK_READ_ERROR, check_at(OFFSET));
     TEST_ASSERT_EQUAL_INT(SPEIZ_CHUNK_VALID, check_at(OFFSET));
   }
 }

@@ -20,6 +20,7 @@ typedef enum speiz_block_state {
   SPEIZ_BLOCK_VALID,
   SPEIZ_BLOCK_NONE, /* erased or damaged */
   SPEIZ_BLOCK_UNSUPPORTED,
+  SPEIZ_BLOCK_READ_ERROR,
 } speiz_block_state_t;
 
 void speiz_block_header_encode(const speiz_block_header_t *header,

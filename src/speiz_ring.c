@@ -11,15 +11,14 @@ static bool is_usable(const speiz_flash_t *flash) {
          is_power_of_two(flash->prog_size) && flash->prog_size <= SPEIZ_BLOCK_HEADER_SIZE;
 }
 
-int speiz_ring_read_header(const speiz_flash_t *flash, uint32_t block, speiz_block_state_t *state,
-                           speiz_block_header_t *header) {
+speiz_block_state_t speiz_ring_read_header(const speiz_flash_t *flash, uint32_t block,
+                                           speiz_block_header_t *header) {
   uint8_t bytes[SPEIZ_BLOCK_HEADER_SIZE];
 
   if (flash->read(flash->ctx, block, 0, bytes, sizeof bytes) != 0) {
-    return -1;
+    return SPEIZ_BLOCK_READ_ERROR;
   }
-  *state = speiz_block_header_decode(bytes, header);
-  return 0;
+  return speiz_block_header_decode(bytes, header);
 }
 
 uint32_t speiz_ring_block_after(const speiz_ring_t *ring, uint32_t block) {
@@ -43,10 +42,10 @@ int speiz_ring_scan(speiz_ring_t *ring, const speiz_flash_t *flash) {
   *ring = (speiz_ring_t){.flash = flash, .next_seq = 1, .empty = true};
 
   for (uint32_t block = 0; block < flash->block_count; block++) {
-    speiz_block_state_t state;
     speiz_block_header_t header;
+    speiz_block_state_t state = speiz_ring_read_header(flash, block, &header);
 
-    if (speiz_ring_read_header(flash, block, &state, &header) != 0) {
+    if (state == SPEIZ_BLOCK_READ_ERROR) {
       return -1;
     }
     if (state == SPEIZ_BLOCK_VALID &&
@@ -60,13 +59,13 @@ int speiz_ring_scan(speiz_ring_t *ring, const speiz_flash_t *flash) {
 /* Data of another format version is kept, so that going back to that firmware still works. */
 static int skip_unsupported_blocks(speiz_ring_t *ring) {
   for (uint32_t i = 0; i < ring->flash->block_count; i++) {
-    speiz_block_state_t state;
     speiz_block_header_t header;
 
     if (!ring->empty && ring->next_block == ring->newest_block) {
       return -1;
     }
-    if (speiz_ring_read_header(ring->flash, ring->next_block, &state, &header) != 0) {
+    speiz_block_state_t state = speiz_ring_read_header(ring->flash, ring->next_block, &header);
+    if (state == SPEIZ_BLOCK_READ_ERROR) {
       return -1;
     }
     if (state != SPEIZ_BLOCK_UNSUPPORTED) {
