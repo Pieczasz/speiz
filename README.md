@@ -14,6 +14,8 @@ offline, and must not lose their history when the power fails.
 
 Good to know before you plan around it:
 
+- Samples that are still being collected in RAM are lost when the power fails. Only samples that
+  were written to flash are safe.
 - Everything has been tested in simulation only, not yet on a real chip.
 - It is not meant for very fast recording: erasing a flash block pauses saving.
 - It works from C, C++ and Rust. Compile the `.c` files as C. C++ includes `speiz.h`, and Rust
@@ -40,7 +42,8 @@ make help
 ```
 
 Needs `gcc` or `clang`, GNU `make`, `clang-format` and `clang-tidy`. `make test-cpp` needs a C++
-compiler (`gcc-c++` on Fedora, `g++` on Debian and Ubuntu), `make test-rust` needs `rustc`. `make size` also needs the Arm toolchain:
+compiler (`gcc-c++` on Fedora, `g++` on Debian and Ubuntu), `make test-rust` needs `rustc`.
+`make size` also needs the Arm toolchain:
 
 ```sh
 sudo dnf install arm-none-eabi-gcc-cs arm-none-eabi-newlib          # Fedora

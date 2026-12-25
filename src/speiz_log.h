@@ -34,7 +34,7 @@ typedef struct speiz_log_entry {
 
 /* Continues the newest block only if every chunk in it is valid and the rest is erased, so a chunk
  * that was cut off by a power failure is always the last one in its block. Returns 0, or -1 if the
- * flash settings are unusable or the flash cannot be read. */
+ * flash settings are unusable or the flash cannot be read. Keeps the pointer to `flash`. */
 int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema_hash);
 
 /* `chunk` holds SPEIZ_CHUNK_HEADER_SIZE free bytes, the payload, and room to round the size up to a

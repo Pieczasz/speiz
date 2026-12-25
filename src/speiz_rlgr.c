@@ -2,8 +2,8 @@
 #include "speiz_rlgr.h"
 
 #define LEVELS_PER_BIT 8u
-#define MAX_RUN_LEVEL (15 * 8)
-#define MAX_NUMBER_LEVEL (26 * 8)
+#define MAX_RUN_LEVEL (15 * LEVELS_PER_BIT)
+#define MAX_NUMBER_LEVEL (26 * LEVELS_PER_BIT)
 
 /* This many ones in a row mean that all 32 bits of the number follow. */
 #define ESCAPE_ONES 16u

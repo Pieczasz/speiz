@@ -182,7 +182,7 @@ static void test_unusable_flash_settings_are_refused(void) {
   expect_flash_is_refused(BLOCK_SIZE, BLOCK_COUNT, 0);
   expect_flash_is_refused(BLOCK_SIZE, BLOCK_COUNT, 3);
   expect_flash_is_refused(BLOCK_SIZE, BLOCK_COUNT, 64);
-  expect_flash_is_refused(SPEIZ_BLOCK_HEADER_SIZE, BLOCK_COUNT, 4);
+  expect_flash_is_refused(SPEIZ_MIN_BLOCK_SIZE - 1, BLOCK_COUNT, 4);
 }
 
 static void test_first_advance_starts_at_block_0(void) {

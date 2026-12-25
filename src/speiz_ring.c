@@ -3,11 +3,11 @@
 
 #include "speiz_flash.h"
 
-/* Sizes are rounded without a division, because a Cortex-M0 has no instruction for it. */
+/* Chunk sizes are rounded with a mask, because a Cortex-M0 has no instruction to divide. */
 static bool is_power_of_two(uint32_t number) { return number != 0 && (number & (number - 1)) == 0; }
 
 static bool is_usable(const speiz_flash_t *flash) {
-  return flash->block_count >= 2 && flash->block_size > SPEIZ_BLOCK_HEADER_SIZE &&
+  return flash->block_count >= 2 && flash->block_size >= SPEIZ_MIN_BLOCK_SIZE &&
          is_power_of_two(flash->prog_size) && flash->prog_size <= SPEIZ_BLOCK_HEADER_SIZE;
 }
 
