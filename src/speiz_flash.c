@@ -12,13 +12,16 @@ int speiz_flash_write(const speiz_flash_t *flash, uint32_t block, uint32_t off, 
   uint8_t stored[BUFFER_SIZE];
 
   if (flash->prog(flash->ctx, block, off, data, len) != 0) {
-    return -1;
+    return SPEIZ_FLASH_WRITE_FAILED;
   }
 
   while (len > 0) {
     uint32_t part = len < sizeof stored ? len : sizeof stored;
-    if (flash->read(flash->ctx, block, off, stored, part) != 0 || memcmp(stored, data, part) != 0) {
+    if (flash->read(flash->ctx, block, off, stored, part) != 0) {
       return -1;
+    }
+    if (memcmp(stored, data, part) != 0) {
+      return SPEIZ_FLASH_WRITE_FAILED;
     }
     off += part;
     data += part;

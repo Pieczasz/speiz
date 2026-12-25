@@ -4,7 +4,10 @@
 
 #include "speiz.h"
 
-/* Writes and reads the bytes back. Returns 0 only if the flash really holds them. */
+#define SPEIZ_FLASH_WRITE_FAILED 1
+
+/* Writes and reads the bytes back. Returns 0 only if the flash really holds them,
+ * SPEIZ_FLASH_WRITE_FAILED if it does not, or -1 if they cannot be read back. */
 int speiz_flash_write(const speiz_flash_t *flash, uint32_t block, uint32_t off, const uint8_t *data,
                       uint32_t len);
 

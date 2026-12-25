@@ -91,14 +91,17 @@ int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t first_time
   uint8_t bytes[SPEIZ_BLOCK_HEADER_SIZE];
   speiz_block_header_encode(&header, bytes);
 
-  /* A failed block may still hold a valid header, so its number must not be used again. */
-  ring->next_block = speiz_ring_block_after(ring, block);
-  ring->next_seq++;
-  if (flash->erase(flash->ctx, block) != 0 ||
-      speiz_flash_write(flash, block, 0, bytes, sizeof bytes) != 0) {
-    return SPEIZ_BLOCK_FAILED;
+  int result = SPEIZ_FLASH_WRITE_FAILED;
+  if (flash->erase(flash->ctx, block) == 0) {
+    result = speiz_flash_write(flash, block, 0, bytes, sizeof bytes);
   }
 
-  set_newest(ring, block, &header);
-  return 0;
+  if (result == 0) {
+    set_newest(ring, block, &header);
+  } else if (result == SPEIZ_FLASH_WRITE_FAILED) {
+    /* The block may still hold a valid header, so its number must not be used again. */
+    ring->next_block = speiz_ring_block_after(ring, block);
+    ring->next_seq++;
+  }
+  return result;
 }

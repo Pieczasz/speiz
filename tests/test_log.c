@@ -382,6 +382,31 @@ static void test_failing_writes_never_erase_the_newest_block(void) {
   }
 }
 
+static void test_one_read_error_during_append_does_not_stop_saving(void) {
+  for (uint32_t block_count = 2; block_count <= BLOCK_COUNT; block_count++) {
+    for (uint32_t filled = 1; filled <= 20; filled++) {
+      for (uint32_t failing = 0;; failing++) {
+        speiz_flash_ram_init(&ram, &flash, memory, BLOCK_SIZE, block_count, 4);
+        open_log();
+        append_ok(1, filled);
+
+        speiz_flash_ram_fail_read_after(&ram, failing);
+        int result = append(filled + 1);
+        if (ram.read_error_armed) {
+          break;
+        }
+        uint32_t newest = result == 0 ? filled + 1 : filled;
+        TEST_ASSERT_EQUAL_UINT32(newest, numbers_after[read_all(numbers_after) - 1]);
+
+        append_ok(newest + 1, 1);
+        uint32_t count = read_all(numbers_after);
+        TEST_ASSERT_EQUAL_UINT32(newest, numbers_after[count - 2]);
+        TEST_ASSERT_EQUAL_UINT32(newest + 1, numbers_after[count - 1]);
+      }
+    }
+  }
+}
+
 static void test_separate_failures_do_not_add_up(void) {
   open_log();
   uint32_t number = 1;
@@ -644,6 +669,7 @@ int main(void) {
   RUN_TEST(test_one_broken_block_never_stops_saving);
   RUN_TEST(test_broken_connection_does_not_erase_the_history);
   RUN_TEST(test_failing_writes_never_erase_the_newest_block);
+  RUN_TEST(test_one_read_error_during_append_does_not_stop_saving);
   RUN_TEST(test_separate_failures_do_not_add_up);
   RUN_TEST(test_restarting_continues_the_same_block);
   RUN_TEST(test_restarting_costs_no_history);

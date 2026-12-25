@@ -48,13 +48,14 @@ static void test_correct_write_is_accepted(void) {
 static void test_wrong_byte_is_noticed_anywhere(void) {
   flash.prog = prog_with_one_wrong_byte;
   for (wrong_byte = 0; wrong_byte < DATA_SIZE; wrong_byte++) {
-    TEST_ASSERT_EQUAL_INT(-1, speiz_flash_write(&flash, 1, 5, data, DATA_SIZE));
+    TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_WRITE_FAILED,
+                          speiz_flash_write(&flash, 1, 5, data, DATA_SIZE));
   }
 }
 
 static void test_reported_error_counts_even_if_the_bytes_look_right(void) {
   flash.prog = prog_then_report_an_error;
-  TEST_ASSERT_EQUAL_INT(-1, speiz_flash_write(&flash, 1, 5, data, DATA_SIZE));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_WRITE_FAILED, speiz_flash_write(&flash, 1, 5, data, DATA_SIZE));
 }
 
 static void test_failed_read_back_is_an_error(void) {

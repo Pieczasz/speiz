@@ -71,7 +71,7 @@ static int write_chunk(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *
   header->second_try = log->failed_blocks > 0;
   speiz_chunk_seal(chunk, header);
   if (speiz_flash_write(ring->flash, ring->newest_block, log->write_off, chunk, size) != 0) {
-    return SPEIZ_BLOCK_FAILED;
+    return SPEIZ_FLASH_WRITE_FAILED;
   }
   log->write_off += size;
   log->failed_blocks = 0;
@@ -98,7 +98,7 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
     if (result == 0) {
       result = write_chunk(log, header, chunk, size);
     }
-    if (result != SPEIZ_BLOCK_FAILED) {
+    if (result != SPEIZ_FLASH_WRITE_FAILED) {
       return result;
     }
 
