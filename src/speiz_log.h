@@ -23,7 +23,7 @@ typedef struct speiz_log_entry {
 } speiz_log_entry_t;
 
 typedef struct speiz_log_cursor {
-  speiz_place_t place; /* off is 0 before the block header is read */
+  speiz_place_t place;
   speiz_log_entry_t last;
 } speiz_log_cursor_t;
 

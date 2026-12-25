@@ -223,6 +223,12 @@ static void test_broken_block_fails_in_the_chosen_way(void) {
   speiz_flash_ram_break_blocks(&ram, 1u << 1, SPEIZ_FLASH_RAM_PROG_STORES_A_WRONG_BIT);
   TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, 1, 0, &data, 1));
   expect_byte(1, 0x51);
+
+  speiz_flash_ram_break_blocks(&ram, 1u << 1, SPEIZ_FLASH_RAM_PROG_FAILS_BEHIND_THE_START);
+  TEST_ASSERT_EQUAL_INT(0, flash.erase(flash.ctx, 1));
+  TEST_ASSERT_EQUAL_INT(-1, flash.prog(flash.ctx, 1, 1, &data, 1));
+  TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, 1, 0, &data, 1));
+  expect_byte(1, 0x50);
 }
 
 static void test_other_blocks_keep_working_next_to_a_broken_one(void) {

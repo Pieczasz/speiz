@@ -5,6 +5,13 @@
 
 #include <string.h>
 
+/* `block` holds the newest data. Blocks behind it were started but never got a chunk, so they are
+ * used again before older data is erased. */
+static void protect(speiz_ring_t *ring, uint32_t block) {
+  ring->protected_block = block;
+  ring->tried_block = block;
+}
+
 static int resume(speiz_log_t *log) {
   speiz_ring_t *ring = &log->ring;
   speiz_place_t place = ring->newest;
@@ -14,11 +21,26 @@ static int resume(speiz_log_t *log) {
 
   while ((found = speiz_chunk_find(ring->flash, &place, &chunk)) == 1) {
     ring->newest.off = place.off;
+    protect(ring, place.block);
     restarts = chunk.restarts;
   }
   log->boot_id += restarts;
   if (restarts < SPEIZ_CHUNK_MAX_RESTARTS && place.block_header.schema_hash == log->schema_hash) {
     log->write_off = place.off;
+  }
+  return found;
+}
+
+/* Only needed if the newest block has no valid chunk, for example because the power failed while
+ * its first one was written. */
+static int find_protected_block(speiz_log_t *log) {
+  speiz_log_cursor_t cursor = speiz_log_begin(log);
+  speiz_log_entry_t entry;
+  int found;
+
+  while ((found = speiz_log_next(log, &cursor, &entry)) == 1) {
+    protect(&log->ring, entry.block);
+    cursor.place.off = log->ring.flash->block_size; /* one chunk of every block is enough */
   }
   return found;
 }
@@ -32,7 +54,11 @@ int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema
   log->write_off = flash->block_size;
   log->failed_blocks = 0;
   log->write_failed = false;
-  return log->ring.empty ? 0 : resume(log);
+
+  if (resume(log) != 0) {
+    return -1;
+  }
+  return log->ring.protected_block == SPEIZ_RING_NO_BLOCK ? find_protected_block(log) : 0;
 }
 
 /* A chunk only counts as saved if the reader finds it where it was written. The bytes can be right
@@ -52,6 +78,7 @@ static bool write_chunk(speiz_log_t *log, const uint8_t *chunk, uint32_t size,
   log->write_off = newest->off;
   log->failed_blocks = 0;
   log->write_failed = false;
+  protect(&log->ring, newest->block);
   return true;
 }
 
@@ -96,25 +123,7 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
 speiz_log_cursor_t speiz_log_begin(const speiz_log_t *log) {
   /* Half the number range back, so that every block of the ring counts as newer. */
   return (speiz_log_cursor_t){.place = {.block_header.block_seq = log->ring.next_seq - 0x80000000u,
-                                        .block = log->ring.next_block}};
-}
-
-static int enter_block(const speiz_flash_t *flash, speiz_place_t *place) {
-  speiz_block_header_t header;
-  speiz_block_state_t state = speiz_ring_read_header(flash, place->block, &header);
-
-  if (state == SPEIZ_BLOCK_READ_ERROR) {
-    return -1;
-  }
-  /* A block that could not be erased keeps its old header, long after its neighbours moved on. */
-  if (state == SPEIZ_BLOCK_VALID &&
-      speiz_block_seq_newer(header.block_seq, place->block_header.block_seq)) {
-    place->block_header = header;
-    place->off = SPEIZ_BLOCK_HEADER_SIZE;
-  } else {
-    place->off = flash->block_size;
-  }
-  return 0;
+                                        .off = log->ring.flash->block_size}};
 }
 
 static bool is_second_copy(const speiz_log_entry_t *entry, const speiz_log_entry_t *last) {
@@ -127,33 +136,20 @@ int speiz_log_next(const speiz_log_t *log, speiz_log_cursor_t *cursor, speiz_log
   const speiz_flash_t *flash = log->ring.flash;
   speiz_place_t *place = &cursor->place;
 
-  if (log->ring.empty) {
-    return 0;
-  }
-
   for (;;) {
-    if (place->off == 0 && enter_block(flash, place) != 0) {
-      return -1;
-    }
     int found = speiz_chunk_find(flash, place, &entry->header);
-    if (found == -1) {
-      return -1;
-    }
-
-    if (found == 0) {
-      if (place->block == log->ring.newest.block) {
-        return 0;
+    if (found == 1) {
+      entry->block = place->block;
+      entry->boot_id = place->block_header.boot_id + entry->header.restarts;
+      if (!is_second_copy(entry, &cursor->last)) {
+        cursor->last = *entry;
+        return 1;
       }
-      place->block = speiz_ring_block_after(&log->ring, place->block);
-      place->off = 0;
-      continue;
+    } else if (found == 0) {
+      found = speiz_ring_next_block(flash, place);
     }
-
-    entry->block = place->block;
-    entry->boot_id = place->block_header.boot_id + entry->header.restarts;
-    if (!is_second_copy(entry, &cursor->last)) {
-      cursor->last = *entry;
-      return 1;
+    if (found != 1) {
+      return found;
     }
   }
 }

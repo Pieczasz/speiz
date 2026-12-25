@@ -11,6 +11,7 @@ typedef enum speiz_flash_ram_fault {
   SPEIZ_FLASH_RAM_ERASE_DOES_NOTHING,
   SPEIZ_FLASH_RAM_PROG_FAILS,
   SPEIZ_FLASH_RAM_PROG_STORES_A_WRONG_BIT,
+  SPEIZ_FLASH_RAM_PROG_FAILS_BEHIND_THE_START, /* only writes at offset 0 work */
 } speiz_flash_ram_fault_t;
 
 typedef struct speiz_flash_ram {

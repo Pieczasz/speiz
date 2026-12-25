@@ -100,7 +100,8 @@ static int ram_prog(void *ctx, uint32_t block, uint32_t off, const void *buf, ui
   if (ram->strict && !is_erased(target, len)) {
     return -1;
   }
-  if (has_fault(ram, block, SPEIZ_FLASH_RAM_PROG_FAILS)) {
+  if (has_fault(ram, block, SPEIZ_FLASH_RAM_PROG_FAILS) ||
+      (off > 0 && has_fault(ram, block, SPEIZ_FLASH_RAM_PROG_FAILS_BEHIND_THE_START))) {
     return -1;
   }
 
