@@ -6,7 +6,6 @@
 
 #include <stdbool.h>
 
-#define SPEIZ_CODEC_RLGR 1u
 #define SPEIZ_CODEC_MAX_SAMPLES 256u
 #define SPEIZ_CODEC_MIN_CAPACITY 24u /* two samples of any size */
 
@@ -39,8 +38,7 @@ typedef struct speiz_decoder {
 void speiz_encoder_init(speiz_encoder_t *encoder, uint8_t *payload, uint16_t capacity);
 
 /* Returns false, and changes nothing, if the sample needs a new chunk: this one is full, or the
- * clock went back or more than UINT32_MAX ahead. The first sample of a chunk is always accepted.
- * The log refuses chunks that start after SPEIZ_CHUNK_MAX_TIME. */
+ * clock went back or more than UINT32_MAX ahead. The first sample of a chunk is always accepted. */
 bool speiz_encoder_add(speiz_encoder_t *encoder, uint64_t time, int32_t value);
 
 /* Returns the payload size, 0 if there are no samples. The next sample starts a new payload in the

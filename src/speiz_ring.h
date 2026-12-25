@@ -3,20 +3,18 @@
 #define SPEIZ_RING_H
 
 #include "speiz.h"
-#include "speiz_block.h"
+#include "speiz_chunk.h"
 
 typedef struct speiz_ring {
   const speiz_flash_t *flash;
-  uint32_t newest_block;
-  uint32_t newest_boot_id;
-  uint32_t newest_schema_hash;
+  speiz_place_t newest; /* where the first chunk of the newest block is */
   uint32_t next_block;
   uint32_t next_seq;
   bool empty;
 } speiz_ring_t;
 
 /* Returns 0, or -1 if the flash settings are unusable or the flash cannot be read. Keeps the
- * pointer to `flash`. The newest fields are 0 while the ring is empty. */
+ * pointer to `flash`. `newest` is all 0 while the ring is empty. */
 int speiz_ring_scan(speiz_ring_t *ring, const speiz_flash_t *flash);
 
 /* Starts a new block and drops the oldest one if the ring is full. Returns 0, or

@@ -23,7 +23,7 @@ static void test_encode_writes_every_field_at_its_offset(void) {
 
   const uint8_t expected[28] = {
       'S',  'P',  'E',  'Z',                          /* magic */
-      0x00, 0x01,                                     /* major, minor */
+      0x00, 0x02,                                     /* major, minor */
       0x00, 0x00,                                     /* reserved */
       0x44, 0x33, 0x22, 0x11,                         /* block_seq, lowest byte first */
       0x88, 0x77, 0x66, 0x55,                         /* boot_id */
@@ -55,6 +55,7 @@ static void test_decode_gives_back_what_was_encoded(void) {
   TEST_ASSERT_EQUAL_HEX32(EXAMPLE.boot_id, decoded.boot_id);
   TEST_ASSERT_EQUAL_HEX64(EXAMPLE.first_time, decoded.first_time);
   TEST_ASSERT_EQUAL_HEX32(EXAMPLE.schema_hash, decoded.schema_hash);
+  TEST_ASSERT_EQUAL_HEX32(get_le32(bytes + 28), decoded.crc);
 }
 
 static void test_decode_rejects_erased_flash(void) {

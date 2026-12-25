@@ -6,86 +6,108 @@
 
 #define CHECK_BUFFER_SIZE 32u
 #define SECOND_TRY_BIT 0x80u
+#define MAX_PAYLOAD_SIZE_BYTES 2u
+#define MAX_TIME_BYTES 10u
+#define ERASED_PAYLOAD_SIZE 0x3FFFu
 
 enum {
-  OFFSET_SERIES = 0,
-  OFFSET_CODEC = 1,
-  OFFSET_PAYLOAD_SIZE = 2,
-  OFFSET_FIRST_TIME = 4, /* 7 bytes */
-  OFFSET_RESTARTS = 11,  /* and SECOND_TRY_BIT */
-  OFFSET_CRC = 12,
+  OFFSET_CRC = 0,
+  OFFSET_SERIES = 4,
+  OFFSET_RESTARTS = 5,     /* and SECOND_TRY_BIT */
+  OFFSET_PAYLOAD_SIZE = 6, /* a varint, and the time since the block was started is the next one */
 };
 
-void speiz_chunk_seal(uint8_t *chunk, const speiz_chunk_header_t *header) {
-  chunk[OFFSET_SERIES] = header->series;
-  chunk[OFFSET_CODEC] = header->codec;
-  put_le16(chunk + OFFSET_PAYLOAD_SIZE, header->payload_size);
-  put_le64(chunk + OFFSET_FIRST_TIME, header->first_time);
-  chunk[OFFSET_RESTARTS] = (uint8_t)(header->restarts | (header->second_try ? SECOND_TRY_BIT : 0));
+/* The clock can be set back while a block is in use, so small numbers in both directions stay
+ * small: 0, -1, 1, -2, 2 become 0, 1, 2, 3, 4. */
+static uint64_t zigzag(uint64_t change) { return (change << 1) ^ (0u - (change >> 63)); }
+static uint64_t unzigzag(uint64_t number) { return (number >> 1) ^ (0u - (number & 1u)); }
 
-  uint32_t crc = speiz_crc32c(0, chunk, OFFSET_RESTARTS);
-  crc = speiz_crc32c(crc, chunk + SPEIZ_CHUNK_HEADER_SIZE, header->payload_size);
-  crc = speiz_crc32c(crc, chunk + OFFSET_RESTARTS, 1);
-  put_le32(chunk + OFFSET_CRC, crc);
-}
-
-uint32_t speiz_chunk_size_on_flash(const speiz_flash_t *flash, uint16_t payload_size) {
-  uint32_t size = SPEIZ_CHUNK_HEADER_SIZE + payload_size;
+uint32_t speiz_chunk_size_on_flash(const speiz_flash_t *flash, uint32_t size) {
   uint32_t low_bits = flash->prog_size - 1u;
   return (size + low_bits) & ~low_bits;
 }
 
-bool speiz_chunk_fits(const speiz_flash_t *flash, uint16_t payload_size, uint32_t space) {
-  return payload_size != 0 && payload_size != 0xFFFF &&
-         speiz_chunk_size_on_flash(flash, payload_size) <= space;
+bool speiz_chunk_fits(const speiz_flash_t *flash, uint32_t header_size, uint32_t payload_size,
+                      uint32_t space) {
+  return payload_size != 0 && payload_size < ERASED_PAYLOAD_SIZE &&
+         speiz_chunk_size_on_flash(flash, header_size + payload_size) <= space;
 }
 
-static int add_payload_to_crc(const speiz_flash_t *flash, uint32_t block, uint32_t off,
-                              uint32_t size, uint32_t *crc) {
-  uint8_t buffer[CHECK_BUFFER_SIZE];
+/* The checksum of the block header goes in too, so a chunk only counts in the block that it was
+ * written for. An erase that fails can leave old chunks behind. */
+static uint32_t finish_crc(uint32_t payload_crc, const speiz_block_header_t *block_header,
+                           const uint8_t *first, const uint8_t *end) {
+  return speiz_crc32c(payload_crc ^ block_header->crc, first, (size_t)(end - first));
+}
 
+uint8_t *speiz_chunk_seal(uint8_t *chunk, const speiz_chunk_header_t *header,
+                          const speiz_block_header_t *block_header) {
+  uint8_t *payload = chunk + SPEIZ_CHUNK_MAX_HEADER_SIZE;
+  uint32_t payload_crc = speiz_crc32c(0, payload, header->payload_size);
+
+  uint8_t *start =
+      put_varint_before(payload, zigzag(header->first_time - block_header->first_time));
+  start = put_varint_before(start, header->payload_size);
+  *--start = (uint8_t)(header->restarts | (header->second_try ? SECOND_TRY_BIT : 0));
+  *--start = header->series;
+  uint32_t crc = finish_crc(payload_crc, block_header, start, payload);
+  start -= sizeof crc;
+  put_le32(start, crc);
+  return start;
+}
+
+static int read_payload_crc(const speiz_flash_t *flash, uint32_t block,
+                            speiz_chunk_header_t *header) {
+  uint8_t buffer[CHECK_BUFFER_SIZE];
+  uint32_t off = header->payload_off;
+  uint32_t size = header->payload_size;
+
+  header->payload_crc = 0;
   while (size > 0) {
     uint32_t part = size < sizeof buffer ? size : sizeof buffer;
     if (flash->read(flash->ctx, block, off, buffer, part) != 0) {
       return -1;
     }
-    *crc = speiz_crc32c(*crc, buffer, part);
+    header->payload_crc = speiz_crc32c(header->payload_crc, buffer, part);
     off += part;
     size -= part;
   }
   return 0;
 }
 
-speiz_chunk_state_t speiz_chunk_check(const speiz_flash_t *flash, uint32_t block, uint32_t off,
+speiz_chunk_state_t speiz_chunk_check(const speiz_flash_t *flash, const speiz_place_t *place,
                                       speiz_chunk_header_t *header) {
-  uint8_t bytes[SPEIZ_CHUNK_HEADER_SIZE];
-  uint32_t space = flash->block_size - off;
+  uint8_t bytes[SPEIZ_CHUNK_MAX_HEADER_SIZE] = {0};
+  uint32_t space = flash->block_size - place->off;
+  uint32_t size = space < sizeof bytes ? space : sizeof bytes;
 
-  if (space < sizeof bytes) {
+  if (size == 0) {
     return SPEIZ_CHUNK_NONE;
   }
-  if (flash->read(flash->ctx, block, off, bytes, sizeof bytes) != 0) {
+  if (flash->read(flash->ctx, place->block, place->off, bytes, size) != 0) {
     return SPEIZ_CHUNK_READ_ERROR;
   }
+
+  uint64_t payload_size;
+  uint64_t time;
+  const uint8_t *end = bytes + OFFSET_PAYLOAD_SIZE;
+  end = get_varint(end, MAX_PAYLOAD_SIZE_BYTES, &payload_size);
+  end = get_varint(end, MAX_TIME_BYTES, &time);
 
   header->series = bytes[OFFSET_SERIES];
-  header->codec = bytes[OFFSET_CODEC];
-  header->payload_size = get_le16(bytes + OFFSET_PAYLOAD_SIZE);
-  header->first_time = get_le64(bytes + OFFSET_FIRST_TIME) & SPEIZ_CHUNK_MAX_TIME;
   header->restarts = bytes[OFFSET_RESTARTS] & SPEIZ_CHUNK_MAX_RESTARTS;
   header->second_try = (bytes[OFFSET_RESTARTS] & SECOND_TRY_BIT) != 0;
+  header->payload_size = (uint16_t)payload_size;
+  header->first_time = place->block_header.first_time + unzigzag(time);
+  header->payload_off = place->off + (uint32_t)(end - bytes);
 
   /* A CRC alone accepts some erased and zeroed flash, so the size has to make sense first. */
-  if (!speiz_chunk_fits(flash, header->payload_size, space)) {
+  if (!speiz_chunk_fits(flash, header->payload_off, header->payload_size, flash->block_size)) {
     return SPEIZ_CHUNK_NONE;
   }
-
-  uint32_t crc = speiz_crc32c(0, bytes, OFFSET_RESTARTS);
-  uint32_t payload_off = off + SPEIZ_CHUNK_HEADER_SIZE;
-  if (add_payload_to_crc(flash, block, payload_off, header->payload_size, &crc) != 0) {
+  if (read_payload_crc(flash, place->block, header) != 0) {
     return SPEIZ_CHUNK_READ_ERROR;
   }
-  header->content_crc = crc;
-  crc = speiz_crc32c(crc, bytes + OFFSET_RESTARTS, 1);
+  uint32_t crc = finish_crc(header->payload_crc, &place->block_header, bytes + OFFSET_SERIES, end);
   return crc == get_le32(bytes + OFFSET_CRC) ? SPEIZ_CHUNK_VALID : SPEIZ_CHUNK_CORRUPT;
 }

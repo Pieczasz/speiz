@@ -32,15 +32,14 @@ static uint16_t payload_size_of(uint32_t number) {
 static uint8_t payload_byte(uint32_t number, uint32_t i) { return (uint8_t)(number * 31 + i); }
 
 static int append(uint32_t number) {
-  uint8_t chunk[SPEIZ_CHUNK_HEADER_SIZE + MAX_PAYLOAD + 32];
+  uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + MAX_PAYLOAD + 32];
   speiz_chunk_header_t header = {
       .first_time = number,
       .payload_size = payload_size_of(number),
       .series = series_of(number),
-      .codec = 5,
   };
   for (uint32_t i = 0; i < header.payload_size; i++) {
-    chunk[SPEIZ_CHUNK_HEADER_SIZE + i] = payload_byte(number, i);
+    chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + i] = payload_byte(number, i);
   }
   return speiz_log_append(&log_, &header, chunk);
 }
@@ -65,8 +64,7 @@ static uint32_t read_all(uint32_t *numbers) {
 
     TEST_ASSERT_EQUAL_UINT8(series_of(number), entry.header.series);
     TEST_ASSERT_EQUAL_UINT16(payload_size_of(number), entry.header.payload_size);
-    TEST_ASSERT_EQUAL_UINT8(5, entry.header.codec);
-    TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, entry.block, entry.payload_off, payload,
+    TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, entry.block, entry.header.payload_off, payload,
                                         entry.header.payload_size));
     for (uint32_t i = 0; i < entry.header.payload_size; i++) {
       TEST_ASSERT_EQUAL_HEX8(payload_byte(number, i), payload[i]);
@@ -88,6 +86,15 @@ static uint32_t boots_of_all_chunks(uint32_t *boots) {
     boots[count++] = entry.boot_id;
   }
   return count;
+}
+
+static uint8_t *payload_on_flash(uint32_t number) {
+  speiz_log_cursor_t cursor = speiz_log_begin(&log_);
+  speiz_log_entry_t entry;
+  do {
+    TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log_, &cursor, &entry));
+  } while (entry.header.first_time != number);
+  return memory + entry.block * BLOCK_SIZE + entry.header.payload_off;
 }
 
 static uint32_t chunks_in_block(uint32_t block) {
@@ -138,7 +145,7 @@ static void test_every_chunk_is_one_flash_write(void) {
 
 static void test_chunk_sizes_that_cannot_be_stored_are_refused(void) {
   static uint8_t chunk[BLOCK_SIZE];
-  const uint16_t largest = BLOCK_SIZE - SPEIZ_BLOCK_HEADER_SIZE - SPEIZ_CHUNK_HEADER_SIZE;
+  const uint16_t largest = BLOCK_SIZE - SPEIZ_BLOCK_HEADER_SIZE - SPEIZ_CHUNK_MAX_HEADER_SIZE;
   speiz_chunk_header_t header = {.payload_size = largest};
   open_log();
   TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log_, &header, chunk));
@@ -152,38 +159,62 @@ static void test_chunk_sizes_that_cannot_be_stored_are_refused(void) {
   TEST_ASSERT_EQUAL_UINT32(erase_calls, ram.erase_calls);
 }
 
-static void test_time_that_does_not_fit_is_refused(void) {
-  uint8_t chunk[SPEIZ_CHUNK_HEADER_SIZE + 4] = {0};
-  speiz_chunk_header_t header = {.first_time = SPEIZ_CHUNK_MAX_TIME, .payload_size = 1};
-  open_log();
-  TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log_, &header, chunk));
-  speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-  speiz_log_entry_t entry;
-  TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log_, &cursor, &entry));
-  TEST_ASSERT_EQUAL_HEX64(SPEIZ_CHUNK_MAX_TIME, entry.header.first_time);
+static int append_at(uint64_t time) {
+  uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + 4] = {0};
+  speiz_chunk_header_t header = {.first_time = time, .payload_size = 1};
+  return speiz_log_append(&log_, &header, chunk);
+}
 
-  uint32_t prog_calls = ram.prog_calls;
-  header.first_time++;
-  TEST_ASSERT_EQUAL_INT(-1, speiz_log_append(&log_, &header, chunk));
-  TEST_ASSERT_EQUAL_UINT32(prog_calls, ram.prog_calls);
+static void test_every_time_comes_back_exactly(void) {
+  const uint64_t times[] = {0, 1, 1000, INT64_MAX, (uint64_t)INT64_MAX + 1, UINT64_MAX};
+  const uint32_t count = sizeof times / sizeof times[0];
+  speiz_log_entry_t entry;
+
+  for (uint32_t block_start = 0; block_start < count; block_start++) {
+    setUp();
+    open_log();
+    TEST_ASSERT_EQUAL_INT(0, append_at(times[block_start]));
+    for (uint32_t i = 0; i < count; i++) {
+      TEST_ASSERT_EQUAL_INT(0, append_at(times[i]));
+    }
+
+    speiz_log_cursor_t cursor = speiz_log_begin(&log_);
+    TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log_, &cursor, &entry));
+    TEST_ASSERT_EQUAL_HEX64(times[block_start], entry.header.first_time);
+    for (uint32_t i = 0; i < count; i++) {
+      TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log_, &cursor, &entry));
+      TEST_ASSERT_EQUAL_HEX64(times[i], entry.header.first_time);
+    }
+    TEST_ASSERT_EQUAL_UINT32(1, ram.erase_calls);
+  }
 }
 
 static void test_padding_on_flash_stays_erased(void) {
   new_chip(8);
   open_log();
-  uint8_t chunk[32];
-  memset(chunk, 0, sizeof chunk);
+  uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + 1 + 7] = {0};
   speiz_chunk_header_t header = {.payload_size = 1};
   TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log_, &header, chunk));
-  const uint8_t *padding = memory + SPEIZ_BLOCK_HEADER_SIZE + SPEIZ_CHUNK_HEADER_SIZE + 1;
-  TEST_ASSERT_EACH_EQUAL_HEX8(0xFF, padding, 7);
+  TEST_ASSERT_EQUAL_UINT32(SPEIZ_BLOCK_HEADER_SIZE + 16, log_.write_off);
+  TEST_ASSERT_EACH_EQUAL_HEX8(0xFF, payload_on_flash(0) + 1, 7);
+}
+
+static void test_chunks_fill_a_block_to_the_last_byte(void) {
+  uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + 24 + 3] = {0};
+  speiz_chunk_header_t header = {.payload_size = 24}; /* 32 bytes with the header */
+
+  open_log();
+  for (uint32_t i = 0; i < (BLOCK_SIZE - SPEIZ_BLOCK_HEADER_SIZE) / 32; i++) {
+    TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log_, &header, chunk));
+  }
+  TEST_ASSERT_EQUAL_UINT32(BLOCK_SIZE, log_.write_off);
+  TEST_ASSERT_EQUAL_UINT32(1, ram.erase_calls);
 }
 
 static void test_damaged_payload_loses_only_that_chunk(void) {
   open_log();
   append_ok(1, 3);
-  uint32_t second = SPEIZ_BLOCK_HEADER_SIZE + speiz_chunk_size_on_flash(&flash, payload_size_of(1));
-  memory[second + SPEIZ_CHUNK_HEADER_SIZE] ^= 0x01;
+  *payload_on_flash(2) ^= 0x01;
   TEST_ASSERT_EQUAL_UINT32(2, read_all(numbers_after));
   TEST_ASSERT_EQUAL_UINT32(1, numbers_after[0]);
   TEST_ASSERT_EQUAL_UINT32(3, numbers_after[1]);
@@ -209,7 +240,7 @@ static void cut_power_during_append(uint32_t filled, uint16_t prog_size, bool re
     append_ok(1, filled);
     uint32_t before = read_all(numbers_before);
     uint32_t next_block =
-        filled == 0 ? 0 : speiz_ring_block_after(&log_.ring, log_.ring.newest_block);
+        filled == 0 ? 0 : speiz_ring_block_after(&log_.ring, log_.ring.newest.block);
     uint32_t in_next_block = filled == 0 ? 0 : chunks_in_block(next_block);
 
     uint32_t erase_calls = ram.erase_calls;
@@ -364,7 +395,7 @@ static void test_failing_writes_never_erase_the_newest_block(void) {
       speiz_flash_ram_init(&ram, &flash, memory, BLOCK_SIZE, block_count, 4);
       open_log();
       append_ok(1, filled);
-      uint32_t newest_block = log_.ring.newest_block;
+      uint32_t newest_block = log_.ring.newest.block;
 
       speiz_flash_ram_break_blocks(&ram, ~(1u << newest_block), SPEIZ_FLASH_RAM_PROG_FAILS);
       uint32_t number = filled + 1;
@@ -412,7 +443,7 @@ static void test_separate_failures_do_not_add_up(void) {
   uint32_t number = 1;
   for (uint32_t i = 0; i < 2 * SPEIZ_LOG_MAX_FAILED_BLOCKS; i++) {
     append_ok(number, 1);
-    speiz_flash_ram_break_blocks(&ram, 1u << log_.ring.newest_block, SPEIZ_FLASH_RAM_PROG_FAILS);
+    speiz_flash_ram_break_blocks(&ram, 1u << log_.ring.newest.block, SPEIZ_FLASH_RAM_PROG_FAILS);
     append_ok(number + 1, 1);
     number += 2;
   }
@@ -462,11 +493,13 @@ static void test_boots_are_counted_across_blocks(void) {
   TEST_ASSERT_EQUAL_UINT32_ARRAY(numbers_after, boots, count);
 }
 
-static void write_chunk_with_restarts(uint8_t restarts) {
-  uint8_t chunk[20] = {0};
-  speiz_chunk_header_t header = {.payload_size = 4, .restarts = restarts};
-  speiz_chunk_seal(chunk, &header);
-  TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, 0, log_.write_off, chunk, sizeof chunk));
+static void write_chunk(const speiz_chunk_header_t *header) {
+  uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + 4] = {0};
+  const uint8_t *start = speiz_chunk_seal(chunk, header, &log_.ring.newest.block_header);
+  uint32_t size = (uint32_t)(chunk + sizeof chunk - start);
+  TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, log_.ring.newest.block, log_.write_off, start,
+                                      speiz_chunk_size_on_flash(&flash, size)));
+  log_.write_off += speiz_chunk_size_on_flash(&flash, size);
 }
 
 static void test_new_block_after_127_restarts(void) {
@@ -475,11 +508,11 @@ static void test_new_block_after_127_restarts(void) {
     setUp();
     open_log();
     append_ok(1, 1);
-    write_chunk_with_restarts((uint8_t)restarts);
+    write_chunk(&(speiz_chunk_header_t){.payload_size = 4, .restarts = (uint8_t)restarts});
     open_log();
     TEST_ASSERT_EQUAL_UINT32(restarts + 2, log_.boot_id);
     append_ok(2, 1);
-    TEST_ASSERT_EQUAL_UINT32(restarts < SPEIZ_CHUNK_MAX_RESTARTS ? 0 : 1, log_.ring.newest_block);
+    TEST_ASSERT_EQUAL_UINT32(restarts < SPEIZ_CHUNK_MAX_RESTARTS ? 0 : 1, log_.ring.newest.block);
     open_log();
     TEST_ASSERT_EQUAL_UINT32(restarts + 3, log_.boot_id);
   }
@@ -490,7 +523,7 @@ static void test_block_of_another_series_list_is_not_continued(void) {
   append_ok(1, 1);
   TEST_ASSERT_EQUAL_INT(0, speiz_log_open(&log_, &flash, 1));
   append_ok(2, 1);
-  TEST_ASSERT_EQUAL_UINT32(1, log_.ring.newest_block);
+  TEST_ASSERT_EQUAL_UINT32(1, log_.ring.newest.block);
   TEST_ASSERT_EQUAL_UINT32(2, log_.boot_id);
 }
 
@@ -515,7 +548,7 @@ static void test_boots_after_a_damaged_chunk_still_count(void) {
     open_log();
     append_ok(number, 1);
   }
-  memory[SPEIZ_BLOCK_HEADER_SIZE + SPEIZ_CHUNK_HEADER_SIZE] ^= 0x01;
+  *payload_on_flash(1) ^= 0x01;
   open_log();
   TEST_ASSERT_EQUAL_UINT32(4, log_.boot_id);
 }
@@ -549,7 +582,7 @@ static void test_second_try_is_not_mistaken_for_a_chunk_of_the_boot_before(void)
   open_log();
   speiz_flash_ram_break_blocks(&ram, 1, SPEIZ_FLASH_RAM_PROG_FAILS);
   append_ok(1, 1);
-  TEST_ASSERT_EQUAL_UINT32(1, log_.ring.newest_block);
+  TEST_ASSERT_EQUAL_UINT32(1, log_.ring.newest.block);
   TEST_ASSERT_EQUAL_UINT32(2, read_all(numbers_after));
 }
 
@@ -566,7 +599,7 @@ static void test_equal_chunks_of_one_boot_are_all_read(void) {
   while (speiz_log_next(&log_, &cursor, &entry) == 1) {
     count++;
   }
-  TEST_ASSERT_GREATER_THAN_UINT32(1, log_.ring.newest_block);
+  TEST_ASSERT_GREATER_THAN_UINT32(1, log_.ring.newest.block);
   TEST_ASSERT_EQUAL_UINT32(chunks_in_ring, count);
 }
 
@@ -577,7 +610,7 @@ static void test_equal_chunks_around_a_broken_block_are_all_read(void) {
     open_log();
     speiz_flash_ram_break_blocks(&ram, 1u << 1, FAULTS[i]);
     uint32_t saved = 0;
-    while (log_.ring.newest_block < 2) {
+    while (log_.ring.newest.block < 2) {
       append_ok(1, 1);
       saved++;
     }
@@ -585,8 +618,28 @@ static void test_equal_chunks_around_a_broken_block_are_all_read(void) {
   }
 }
 
+static void test_only_the_same_chunk_counts_as_a_second_copy(void) {
+  const speiz_chunk_header_t chunks[] = {
+      {.first_time = 5, .payload_size = 3, .series = 1},
+      {.first_time = 5, .payload_size = 3, .series = 2, .second_try = true},
+      {.first_time = 6, .payload_size = 3, .series = 2, .second_try = true},
+      {.first_time = 6, .payload_size = 4, .series = 2, .second_try = true},
+      {.first_time = 6, .payload_size = 4, .series = 2, .second_try = true, .restarts = 1},
+      {.first_time = 6, .payload_size = 4, .series = 2, .restarts = 1},
+      {.first_time = 6, .payload_size = 4, .series = 2, .second_try = true, .restarts = 1},
+  };
+  uint32_t boots[MAX_CHUNKS];
+
+  open_log();
+  append_ok(1, 1);
+  for (uint32_t i = 0; i < 7; i++) {
+    write_chunk(&chunks[i]);
+    TEST_ASSERT_EQUAL_UINT32(i < 6 ? 2 + i : 7, boots_of_all_chunks(boots));
+  }
+}
+
 static void test_chunk_saved_twice_after_a_restart_is_read_once(void) {
-  uint8_t chunk[24] = {0};
+  uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + 8] = {0};
   uint32_t boots[MAX_CHUNKS];
   speiz_chunk_header_t header = {.payload_size = 1};
 
@@ -596,7 +649,7 @@ static void test_chunk_saved_twice_after_a_restart_is_read_once(void) {
   open_log();
   speiz_flash_ram_break_blocks(&ram, 1, SPEIZ_FLASH_RAM_PROG_STORES_A_WRONG_BIT);
   TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log_, &header, chunk));
-  TEST_ASSERT_EQUAL_UINT32(1, log_.ring.newest_block);
+  TEST_ASSERT_EQUAL_UINT32(1, log_.ring.newest.block);
   TEST_ASSERT_EQUAL_UINT32(2, boots_of_all_chunks(boots));
   TEST_ASSERT_EQUAL_UINT32(2, boots[1]);
 }
@@ -667,6 +720,38 @@ static void test_many_torn_writes_in_a_row_lose_no_saved_chunk(void) {
   }
 }
 
+static uint32_t bytes_really_erased;
+
+static int erase_only_the_start(void *ctx, uint32_t block) {
+  (void)ctx;
+  memset(memory + block * BLOCK_SIZE, 0xFF, bytes_really_erased);
+  return 0;
+}
+
+static void append_in_a_new_block(uint32_t from, uint32_t count) {
+  log_.write_off = BLOCK_SIZE;
+  append_ok(from, count);
+}
+
+static void test_chunks_left_behind_by_a_bad_erase_are_never_read(void) {
+  const uint32_t same_sizes_again = MAX_PAYLOAD;
+  const uint32_t expected[] = {4, 5, 6, 1 + same_sizes_again, 2 + same_sizes_again};
+
+  open_log();
+  append_in_a_new_block(1, 2);
+  bytes_really_erased = log_.write_off;
+  append_ok(3, 1);
+  append_in_a_new_block(4, 1);
+  append_in_a_new_block(5, 1);
+  append_in_a_new_block(6, 1);
+
+  flash.erase = erase_only_the_start;
+  append_in_a_new_block(1 + same_sizes_again, 2);
+  TEST_ASSERT_EQUAL_UINT32(0, log_.ring.newest.block);
+  TEST_ASSERT_EQUAL_UINT32(5, read_all(numbers_after));
+  TEST_ASSERT_EQUAL_UINT32_ARRAY(expected, numbers_after, 5);
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_new_chip_is_empty);
@@ -674,8 +759,9 @@ int main(void) {
   RUN_TEST(test_full_ring_keeps_the_newest_chunks);
   RUN_TEST(test_every_chunk_is_one_flash_write);
   RUN_TEST(test_chunk_sizes_that_cannot_be_stored_are_refused);
-  RUN_TEST(test_time_that_does_not_fit_is_refused);
+  RUN_TEST(test_every_time_comes_back_exactly);
   RUN_TEST(test_padding_on_flash_stays_erased);
+  RUN_TEST(test_chunks_fill_a_block_to_the_last_byte);
   RUN_TEST(test_damaged_payload_loses_only_that_chunk);
   RUN_TEST(test_damaged_block_header_loses_only_that_block);
   RUN_TEST(test_power_cut_at_every_step_loses_no_saved_chunk);
@@ -698,7 +784,9 @@ int main(void) {
   RUN_TEST(test_second_try_is_not_mistaken_for_a_chunk_of_the_boot_before);
   RUN_TEST(test_equal_chunks_of_one_boot_are_all_read);
   RUN_TEST(test_equal_chunks_around_a_broken_block_are_all_read);
+  RUN_TEST(test_only_the_same_chunk_counts_as_a_second_copy);
   RUN_TEST(test_chunk_saved_twice_after_a_restart_is_read_once);
   RUN_TEST(test_many_torn_writes_in_a_row_lose_no_saved_chunk);
+  RUN_TEST(test_chunks_left_behind_by_a_bad_erase_are_never_read);
   return UNITY_END();
 }

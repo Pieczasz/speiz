@@ -25,7 +25,8 @@ void speiz_block_header_encode(const speiz_block_header_t *header,
   memcpy(out + OFFSET_MAGIC, MAGIC, sizeof MAGIC);
   out[OFFSET_MAJOR] = SPEIZ_FORMAT_MAJOR;
   out[OFFSET_MINOR] = SPEIZ_FORMAT_MINOR;
-  put_le16(out + OFFSET_RESERVED, 0);
+  out[OFFSET_RESERVED] = 0;
+  out[OFFSET_RESERVED + 1] = 0;
   put_le32(out + OFFSET_BLOCK_SEQ, header->block_seq);
   put_le32(out + OFFSET_BOOT_ID, header->boot_id);
   put_le64(out + OFFSET_FIRST_TIME, header->first_time);
@@ -47,6 +48,7 @@ speiz_block_state_t speiz_block_header_decode(const uint8_t in[SPEIZ_BLOCK_HEADE
   header->boot_id = get_le32(in + OFFSET_BOOT_ID);
   header->first_time = get_le64(in + OFFSET_FIRST_TIME);
   header->schema_hash = get_le32(in + OFFSET_SCHEMA_HASH);
+  header->crc = get_le32(in + OFFSET_CRC);
   return SPEIZ_BLOCK_VALID;
 }
 

@@ -7,13 +7,14 @@
 
 #define SPEIZ_BLOCK_HEADER_SIZE 32u
 #define SPEIZ_FORMAT_MAJOR 0u
-#define SPEIZ_FORMAT_MINOR 1u
+#define SPEIZ_FORMAT_MINOR 2u
 
 typedef struct speiz_block_header {
   uint32_t block_seq;
   uint32_t boot_id;
   uint64_t first_time;
   uint32_t schema_hash;
+  uint32_t crc; /* filled in by speiz_block_header_decode */
 } speiz_block_header_t;
 
 typedef enum speiz_block_state {
