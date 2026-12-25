@@ -217,16 +217,20 @@ static void test_advance_across_the_counter_wrap(void) {
   TEST_ASSERT_EQUAL_HEX32(6, ring.next_seq);
 }
 
+static void corrupt_blocks_and_scan(uint32_t blocks) {
+  for (uint32_t block = 0; block < BLOCK_COUNT; block++) {
+    if (blocks & (1u << block)) {
+      memory[block * BLOCK_SIZE] = 0;
+    }
+  }
+  TEST_ASSERT_EQUAL_INT(0, speiz_ring_scan(&ring, &flash));
+}
+
 static void test_advance_with_corrupt_blocks_anywhere(void) {
   for (uint32_t corrupt = 0; corrupt < 1u << BLOCK_COUNT; corrupt++) {
     setUp();
     scan_and_advance(BLOCK_COUNT + 2);
-    for (uint32_t block = 0; block < BLOCK_COUNT; block++) {
-      if (corrupt & (1u << block)) {
-        memory[block * BLOCK_SIZE] = 0;
-      }
-    }
-    TEST_ASSERT_EQUAL_INT(0, speiz_ring_scan(&ring, &flash));
+    corrupt_blocks_and_scan(corrupt);
     for (uint32_t i = 0; i < 2 * BLOCK_COUNT; i++) {
       TEST_ASSERT_EQUAL_INT(0, speiz_ring_advance(&ring, 1, 0, 0));
       expect_same_as_a_fresh_scan();
@@ -302,12 +306,7 @@ static void test_read_error_at_every_step_of_advance(void) {
     for (uint32_t failing = 0;; failing++) {
       setUp();
       scan_and_advance(BLOCK_COUNT + 2);
-      for (uint32_t block = 0; block < BLOCK_COUNT; block++) {
-        if (corrupt & (1u << block)) {
-          memory[block * BLOCK_SIZE] = 0;
-        }
-      }
-      TEST_ASSERT_EQUAL_INT(0, speiz_ring_scan(&ring, &flash));
+      corrupt_blocks_and_scan(corrupt);
 
       uint32_t erase_calls = ram.erase_calls;
       speiz_flash_ram_fail_read_after(&ram, failing);

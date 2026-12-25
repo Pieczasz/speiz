@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "flash_ram.h"
+#include "speiz_bytes.h"
 #include "unity.h"
 
 #include <string.h>
@@ -17,12 +18,7 @@ void tearDown(void) {}
 static bool block_is_erased(uint32_t block) {
   uint8_t content[BLOCK_SIZE];
   TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, block, 0, content, BLOCK_SIZE));
-  for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
-    if (content[i] != 0xFF) {
-      return false;
-    }
-  }
-  return true;
+  return is_erased(content, BLOCK_SIZE);
 }
 
 static void test_init_copies_the_shape_into_the_contract(void) {

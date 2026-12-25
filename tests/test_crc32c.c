@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: MIT */
+#include "random.h"
 #include "speiz_crc32c.h"
 #include "unity.h"
 
 #include <string.h>
 
-void setUp(void) {}
+void setUp(void) { random_state = 1; }
 void tearDown(void) {}
 
 static uint32_t reference_crc32c(uint32_t crc, const uint8_t *bytes, size_t len) {
@@ -16,12 +17,6 @@ static uint32_t reference_crc32c(uint32_t crc, const uint8_t *bytes, size_t len)
     }
   }
   return ~crc;
-}
-
-static uint32_t random_state = 1;
-static uint32_t next_random(void) {
-  random_state = random_state * 1664525u + 1013904223u;
-  return random_state >> 8;
 }
 
 static void fill_random(uint8_t *buffer, size_t len) {

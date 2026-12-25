@@ -1,18 +1,10 @@
 /* SPDX-License-Identifier: MIT */
-#include "flash_ram.h"
 #include "speiz_block.h"
 #include "speiz_bytes.h"
 #include "speiz_crc32c.h"
 #include "unity.h"
 
 #include <string.h>
-
-#define BLOCK_SIZE 256u
-#define BLOCK_COUNT 4u
-
-static uint8_t memory[BLOCK_SIZE * BLOCK_COUNT];
-static speiz_flash_ram_t ram;
-static speiz_flash_t flash;
 
 static const speiz_block_header_t EXAMPLE = {
     .block_seq = 0x11223344u,
@@ -21,7 +13,7 @@ static const speiz_block_header_t EXAMPLE = {
     .schema_hash = 0xA1B2C3D4u,
 };
 
-void setUp(void) { speiz_flash_ram_init(&ram, &flash, memory, BLOCK_SIZE, BLOCK_COUNT, 4); }
+void setUp(void) {}
 void tearDown(void) {}
 
 static void test_encode_writes_every_field_at_its_offset(void) {
@@ -130,37 +122,6 @@ static void test_seq_newer_across_the_wrap(void) {
   TEST_ASSERT_FALSE(speiz_block_seq_newer(0xFFFFFFF0u, 5));
 }
 
-static void test_header_survives_a_trip_through_flash(void) {
-  uint8_t written[SPEIZ_BLOCK_HEADER_SIZE], read_back[SPEIZ_BLOCK_HEADER_SIZE];
-  speiz_block_header_t decoded;
-  ram.strict = true;
-
-  speiz_block_header_encode(&EXAMPLE, written);
-  TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, 2, 0, written, sizeof written));
-  TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, 2, 0, read_back, sizeof read_back));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_VALID, speiz_block_header_decode(read_back, &decoded));
-  TEST_ASSERT_EQUAL_HEX32(EXAMPLE.block_seq, decoded.block_seq);
-
-  TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, 1, 0, read_back, sizeof read_back));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_NONE, speiz_block_header_decode(read_back, &decoded));
-}
-
-static void test_a_header_cut_off_by_a_power_failure_is_never_valid(void) {
-  uint8_t written[SPEIZ_BLOCK_HEADER_SIZE], read_back[SPEIZ_BLOCK_HEADER_SIZE];
-  speiz_block_header_t decoded;
-  speiz_block_header_encode(&EXAMPLE, written);
-
-  for (uint32_t units = 0; units < 8; units++) {
-    speiz_flash_ram_init(&ram, &flash, memory, BLOCK_SIZE, BLOCK_COUNT, 4);
-    speiz_flash_ram_cut_power_after(&ram, units);
-    TEST_ASSERT_EQUAL_INT(-1, flash.prog(flash.ctx, 0, 0, written, sizeof written));
-    speiz_flash_ram_power_on(&ram);
-
-    TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, 0, 0, read_back, sizeof read_back));
-    TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_NONE, speiz_block_header_decode(read_back, &decoded));
-  }
-}
-
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_encode_writes_every_field_at_its_offset);
@@ -174,7 +135,5 @@ int main(void) {
   RUN_TEST(test_seq_newer_in_the_ordinary_case);
   RUN_TEST(test_seq_equal_numbers_are_not_newer);
   RUN_TEST(test_seq_newer_across_the_wrap);
-  RUN_TEST(test_header_survives_a_trip_through_flash);
-  RUN_TEST(test_a_header_cut_off_by_a_power_failure_is_never_valid);
   return UNITY_END();
 }

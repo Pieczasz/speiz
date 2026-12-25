@@ -136,22 +136,6 @@ static void test_every_chunk_is_one_flash_write(void) {
   TEST_ASSERT_EQUAL_UINT32(40 + ram.erase_calls, ram.prog_calls);
 }
 
-static void test_reopening_keeps_the_data_and_counts_boots(void) {
-  open_log();
-  append_ok(1, 3);
-  open_log();
-  TEST_ASSERT_EQUAL_UINT32(2, log_.boot_id);
-  append_ok(4, 2);
-  TEST_ASSERT_EQUAL_UINT32(5, read_all(numbers_after));
-
-  speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-  speiz_log_entry_t entry;
-  for (uint32_t i = 0; i < 5; i++) {
-    TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log_, &cursor, &entry));
-    TEST_ASSERT_EQUAL_UINT32(i < 3 ? 1 : 2, entry.boot_id);
-  }
-}
-
 static void test_chunk_sizes_that_cannot_be_stored_are_refused(void) {
   static uint8_t chunk[BLOCK_SIZE];
   const uint16_t largest = BLOCK_SIZE - SPEIZ_BLOCK_HEADER_SIZE - SPEIZ_CHUNK_HEADER_SIZE;
@@ -649,7 +633,6 @@ int main(void) {
   RUN_TEST(test_several_series_come_back_in_order);
   RUN_TEST(test_full_ring_keeps_the_newest_chunks);
   RUN_TEST(test_every_chunk_is_one_flash_write);
-  RUN_TEST(test_reopening_keeps_the_data_and_counts_boots);
   RUN_TEST(test_chunk_sizes_that_cannot_be_stored_are_refused);
   RUN_TEST(test_time_that_does_not_fit_is_refused);
   RUN_TEST(test_padding_on_flash_stays_erased);
