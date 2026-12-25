@@ -570,6 +570,21 @@ static void test_equal_chunks_of_one_boot_are_all_read(void) {
   TEST_ASSERT_EQUAL_UINT32(chunks_in_ring, count);
 }
 
+static void test_equal_chunks_around_a_broken_block_are_all_read(void) {
+  uint32_t boots[MAX_CHUNKS];
+  for (uint32_t i = 0; i < FAULT_COUNT; i++) {
+    setUp();
+    open_log();
+    speiz_flash_ram_break_blocks(&ram, 1u << 1, FAULTS[i]);
+    uint32_t saved = 0;
+    while (log_.ring.newest_block < 2) {
+      append_ok(1, 1);
+      saved++;
+    }
+    TEST_ASSERT_EQUAL_UINT32(saved, boots_of_all_chunks(boots));
+  }
+}
+
 static void test_chunk_saved_twice_after_a_restart_is_read_once(void) {
   uint8_t chunk[24] = {0};
   uint32_t boots[MAX_CHUNKS];
@@ -682,6 +697,7 @@ int main(void) {
   RUN_TEST(test_equal_chunks_of_different_boots_are_both_read);
   RUN_TEST(test_second_try_is_not_mistaken_for_a_chunk_of_the_boot_before);
   RUN_TEST(test_equal_chunks_of_one_boot_are_all_read);
+  RUN_TEST(test_equal_chunks_around_a_broken_block_are_all_read);
   RUN_TEST(test_chunk_saved_twice_after_a_restart_is_read_once);
   RUN_TEST(test_many_torn_writes_in_a_row_lose_no_saved_chunk);
   return UNITY_END();

@@ -54,6 +54,7 @@ int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema
   log->schema_hash = schema_hash;
   log->write_off = flash->block_size;
   log->failed_blocks = 0;
+  log->write_failed = false;
   return log->ring.empty ? 0 : resume(log);
 }
 
@@ -68,13 +69,15 @@ static int write_chunk(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *
   const speiz_ring_t *ring = &log->ring;
 
   header->restarts = (uint8_t)(log->boot_id - ring->newest_boot_id);
-  header->second_try = log->failed_blocks > 0;
+  header->second_try = log->write_failed;
   speiz_chunk_seal(chunk, header);
   if (speiz_flash_write(ring->flash, ring->newest_block, log->write_off, chunk, size) != 0) {
+    log->write_failed = true;
     return SPEIZ_FLASH_WRITE_FAILED;
   }
   log->write_off += size;
   log->failed_blocks = 0;
+  log->write_failed = false;
   return 0;
 }
 

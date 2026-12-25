@@ -13,6 +13,7 @@ typedef struct speiz_log {
   uint32_t schema_hash;
   uint32_t write_off; /* the block size if the next chunk needs a new block */
   uint32_t failed_blocks;
+  bool write_failed; /* the current chunk may already be in a failed block */
 } speiz_log_t;
 
 typedef struct speiz_log_cursor {
