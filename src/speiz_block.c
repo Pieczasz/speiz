@@ -15,7 +15,7 @@ enum {
   OFFSET_RESERVED = 6,
   OFFSET_BLOCK_SEQ = 8,
   OFFSET_BOOT_ID = 12,
-  OFFSET_T_BASE = 16,
+  OFFSET_FIRST_TIME = 16,
   OFFSET_SCHEMA_HASH = 24,
   OFFSET_CRC = 28,
 };
@@ -28,7 +28,7 @@ void speiz_block_header_encode(const speiz_block_header_t *header,
   put_le16(out + OFFSET_RESERVED, 0);
   put_le32(out + OFFSET_BLOCK_SEQ, header->block_seq);
   put_le32(out + OFFSET_BOOT_ID, header->boot_id);
-  put_le64(out + OFFSET_T_BASE, header->t_base);
+  put_le64(out + OFFSET_FIRST_TIME, header->first_time);
   put_le32(out + OFFSET_SCHEMA_HASH, header->schema_hash);
   put_le32(out + OFFSET_CRC, speiz_crc32c(0, out, OFFSET_CRC));
 }
@@ -45,7 +45,7 @@ speiz_block_state_t speiz_block_header_decode(const uint8_t in[SPEIZ_BLOCK_HEADE
 
   header->block_seq = get_le32(in + OFFSET_BLOCK_SEQ);
   header->boot_id = get_le32(in + OFFSET_BOOT_ID);
-  header->t_base = get_le64(in + OFFSET_T_BASE);
+  header->first_time = get_le64(in + OFFSET_FIRST_TIME);
   header->schema_hash = get_le32(in + OFFSET_SCHEMA_HASH);
   return SPEIZ_BLOCK_VALID;
 }

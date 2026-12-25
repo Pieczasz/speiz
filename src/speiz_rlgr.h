@@ -6,8 +6,9 @@
 
 #include <stdbool.h>
 
-/* The most bits that one speiz_rlgr_put and the speiz_rlgr_finish after it can write. */
-#define SPEIZ_RLGR_MAX_BITS 65u
+/* The most bits that one speiz_rlgr_put and the speiz_rlgr_finish after it can write: 1 to end a
+ * run, 15 for its length, 16 ones, and 32 for the number. */
+#define SPEIZ_RLGR_MAX_BITS 64u
 
 /* Adaptive run-length and Golomb-Rice coding, after H. Malvar, DCC 2006. Small numbers take few
  * bits and runs of zeros take almost none. The levels follow the data. They are kept in eighths of

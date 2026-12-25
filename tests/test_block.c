@@ -17,7 +17,7 @@ static speiz_flash_t flash;
 static const speiz_block_header_t EXAMPLE = {
     .block_seq = 0x11223344u,
     .boot_id = 0x55667788u,
-    .t_base = 0x0102030405060708ull,
+    .first_time = 0x0102030405060708ull,
     .schema_hash = 0xA1B2C3D4u,
 };
 
@@ -35,7 +35,7 @@ static void test_encode_writes_every_field_at_its_offset(void) {
       0x00, 0x00,                                     /* reserved */
       0x44, 0x33, 0x22, 0x11,                         /* block_seq, lowest byte first */
       0x88, 0x77, 0x66, 0x55,                         /* boot_id */
-      0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01, /* t_base */
+      0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01, /* first_time */
       0xD4, 0xC3, 0xB2, 0xA1,                         /* schema_hash */
   };
   TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, bytes, sizeof expected);
@@ -61,7 +61,7 @@ static void test_decode_gives_back_what_was_encoded(void) {
   TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_VALID, speiz_block_header_decode(bytes, &decoded));
   TEST_ASSERT_EQUAL_HEX32(EXAMPLE.block_seq, decoded.block_seq);
   TEST_ASSERT_EQUAL_HEX32(EXAMPLE.boot_id, decoded.boot_id);
-  TEST_ASSERT_EQUAL_HEX64(EXAMPLE.t_base, decoded.t_base);
+  TEST_ASSERT_EQUAL_HEX64(EXAMPLE.first_time, decoded.first_time);
   TEST_ASSERT_EQUAL_HEX32(EXAMPLE.schema_hash, decoded.schema_hash);
 }
 

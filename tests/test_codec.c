@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "flash_ram.h"
+#include "random.h"
 #include "speiz_codec.h"
 #include "speiz_log.h"
 #include "unity.h"
@@ -19,7 +20,6 @@ static uint8_t *const payload = memory + 1;
 static speiz_encoder_t encoder;
 static speiz_decoder_t decoder;
 static sample_t samples[SPEIZ_CODEC_MAX_SAMPLES + 1];
-static uint32_t random_state;
 
 void setUp(void) {
   memset(memory, GUARD, sizeof memory);
@@ -27,13 +27,6 @@ void setUp(void) {
   speiz_encoder_init(&encoder, payload, CAPACITY);
 }
 void tearDown(void) {}
-
-static uint32_t next_random(void) {
-  random_state ^= random_state << 13;
-  random_state ^= random_state >> 17;
-  random_state ^= random_state << 5;
-  return random_state;
-}
 
 static bool add(sample_t sample) { return speiz_encoder_add(&encoder, sample.time, sample.value); }
 
@@ -65,8 +58,8 @@ static void fill_with_temperatures(uint64_t first_time, uint32_t count) {
   }
 }
 
-/* The expected bytes were calculated by a separate program. They must never change, because devices
- * in the field already store data in this format. */
+/* The expected bytes were calculated by a separate program. If they change, the format on
+ * flash changed, and data on existing devices can no longer be read. */
 static void test_format_stays_the_same(void) {
   const uint8_t first[] = {0x07, 0x27, 0x5C, 0x00, 0x62, 0x00, 0x00, 0x00, 0xC0, 0x1B};
   const uint8_t second[] = {0x07, 0x27, 0x5C, 0x20, 0xE2, 0x00, 0x00, 0xC1, 0x1B};
@@ -137,30 +130,52 @@ static void test_chunk_holds_at_most_256_samples(void) {
   check_reading_returns(samples, SPEIZ_CODEC_MAX_SAMPLES, speiz_encoder_finish(&encoder));
 }
 
+/* Long runs with extreme jumps in between take the most bits per number, and long runs without them
+ * the fewest. */
+static uint32_t next_change(uint32_t zeros_in_16) {
+  if (next_random() % 16 < zeros_in_16) {
+    return 0;
+  }
+  return next_random() % 2 ? next_random() : 0x80000000u;
+}
+
+static void fill_and_check(uint16_t capacity, uint32_t zeros_in_16) {
+  uint64_t time = 0;
+  uint32_t value = 0;
+  uint32_t count = 0;
+
+  memset(memory, GUARD, sizeof memory);
+  while (count < SPEIZ_CODEC_MAX_SAMPLES) {
+    samples[count] = (sample_t){time, (int32_t)value};
+    if (!add(samples[count])) {
+      break;
+    }
+    count++;
+    time += next_change(zeros_in_16);
+    value += next_change(zeros_in_16);
+  }
+  TEST_ASSERT_GREATER_THAN_UINT32(1, count);
+  uint16_t size = speiz_encoder_finish(&encoder);
+  TEST_ASSERT_LESS_OR_EQUAL_UINT16(capacity, size);
+  TEST_ASSERT_EQUAL_HEX8(GUARD, memory[0]);
+  TEST_ASSERT_EQUAL_HEX8(GUARD, payload[capacity]);
+  check_reading_returns(samples, count, size);
+}
+
 static void test_every_capacity_is_respected(void) {
   for (uint16_t capacity = SPEIZ_CODEC_MIN_CAPACITY; capacity <= CAPACITY; capacity++) {
-    uint32_t count = 0;
-    memset(memory, GUARD, sizeof memory);
     speiz_encoder_init(&encoder, payload, capacity);
-    do {
-      samples[count].time = (count == 0 ? 0 : samples[count - 1].time) + next_random();
-      samples[count].value = (int32_t)next_random();
-    } while (add(samples[count]) && ++count < SPEIZ_CODEC_MAX_SAMPLES);
-
-    TEST_ASSERT_GREATER_THAN_UINT32(0, count);
-    uint16_t size = speiz_encoder_finish(&encoder);
-    TEST_ASSERT_LESS_OR_EQUAL_UINT16(capacity, size);
-    TEST_ASSERT_EQUAL_HEX8(GUARD, memory[0]);
-    TEST_ASSERT_EQUAL_HEX8(GUARD, payload[capacity]);
-    check_reading_returns(samples, count, size);
+    for (uint32_t zeros_in_16 = 0; zeros_in_16 <= 16; zeros_in_16 += 5) {
+      fill_and_check(capacity, zeros_in_16);
+    }
   }
 }
 
-static void test_smallest_buffer_takes_the_largest_first_sample(void) {
+static void test_smallest_buffer_takes_two_samples_of_any_size(void) {
+  const sample_t list[] = {{0, INT32_MIN}, {UINT32_MAX, 0}};
   speiz_encoder_init(&encoder, payload, SPEIZ_CODEC_MIN_CAPACITY);
   for (uint32_t round = 0; round < 3; round++) {
-    sample_t sample = {round, INT32_MIN};
-    write_and_check(&sample, 1);
+    write_and_check(list, 2);
     TEST_ASSERT_EQUAL_HEX8(GUARD, payload[SPEIZ_CODEC_MIN_CAPACITY]);
   }
 }
@@ -197,12 +212,14 @@ static void test_payload_with_missing_data_is_noticed(void) {
   payload[0] = 255;
 
   uint32_t count = 0;
+  int result;
   speiz_decoder_init(&decoder, payload, size, 0);
-  while (speiz_decoder_next(&decoder, &time, &value) == 1) {
+  while ((result = speiz_decoder_next(&decoder, &time, &value)) == 1) {
     count++;
   }
-  TEST_ASSERT_EQUAL_INT(-1, speiz_decoder_next(&decoder, &time, &value));
+  TEST_ASSERT_EQUAL_INT(-1, result);
   TEST_ASSERT_LESS_OR_EQUAL_UINT32(21, count);
+  TEST_ASSERT_EQUAL_INT(0, speiz_decoder_next(&decoder, &time, &value));
 }
 
 static void test_payload_that_is_one_byte_short_is_noticed(void) {
@@ -258,7 +275,7 @@ static void test_samples_survive_on_flash(void) {
     TEST_ASSERT_TRUE(add(samples[i]));
   }
   speiz_chunk_header_t header = {.payload_size = speiz_encoder_finish(&encoder),
-                                 .t_start = encoder.first_time,
+                                 .first_time = encoder.first_time,
                                  .codec = SPEIZ_CODEC_RLGR};
   TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log, &header, chunk));
 
@@ -266,7 +283,7 @@ static void test_samples_survive_on_flash(void) {
   TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log, &cursor, &entry));
   TEST_ASSERT_EQUAL_UINT8(SPEIZ_CODEC_RLGR, entry.header.codec);
   flash.read(flash.ctx, entry.block, entry.payload_off, payload, entry.header.payload_size);
-  encoder.first_time = entry.header.t_start;
+  encoder.first_time = entry.header.first_time;
   check_reading_returns(samples, 16, entry.header.payload_size);
 }
 
@@ -280,7 +297,7 @@ int main(void) {
   RUN_TEST(test_wrong_clock_starts_a_new_chunk);
   RUN_TEST(test_chunk_holds_at_most_256_samples);
   RUN_TEST(test_every_capacity_is_respected);
-  RUN_TEST(test_smallest_buffer_takes_the_largest_first_sample);
+  RUN_TEST(test_smallest_buffer_takes_two_samples_of_any_size);
   RUN_TEST(test_random_series_survive);
   RUN_TEST(test_payload_with_missing_data_is_noticed);
   RUN_TEST(test_payload_that_is_one_byte_short_is_noticed);

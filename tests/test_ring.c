@@ -192,7 +192,7 @@ static void test_first_advance_starts_at_block_0(void) {
   speiz_block_header_t header;
   TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_VALID, speiz_block_header_decode(memory, &header));
   TEST_ASSERT_EQUAL_UINT32(7, header.boot_id);
-  TEST_ASSERT_EQUAL_HEX64(0x1122334455ull, header.t_base);
+  TEST_ASSERT_EQUAL_HEX64(0x1122334455ull, header.first_time);
   TEST_ASSERT_EQUAL_HEX32(0xCAFE, header.schema_hash);
 }
 

@@ -19,7 +19,7 @@ static speiz_chunk_state_t state;
 static speiz_chunk_header_t found;
 
 static const speiz_chunk_header_t EXAMPLE = {
-    .t_start = 0x02030405060708ull,
+    .first_time = 0x02030405060708ull,
     .payload_size = PAYLOAD_SIZE,
     .series = 0x21,
     .codec = 0x43,
@@ -63,7 +63,7 @@ static void test_written_chunk_is_valid(void) {
   TEST_ASSERT_EQUAL_HEX8(EXAMPLE.series, found.series);
   TEST_ASSERT_EQUAL_HEX8(EXAMPLE.codec, found.codec);
   TEST_ASSERT_EQUAL_UINT16(EXAMPLE.payload_size, found.payload_size);
-  TEST_ASSERT_EQUAL_HEX64(EXAMPLE.t_start, found.t_start);
+  TEST_ASSERT_EQUAL_HEX64(EXAMPLE.first_time, found.first_time);
   TEST_ASSERT_EQUAL_HEX8(EXAMPLE.restarts, found.restarts);
   TEST_ASSERT_TRUE(found.second_try);
 }

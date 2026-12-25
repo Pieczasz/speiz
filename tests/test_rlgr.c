@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "random.h"
 #include "speiz_crc32c.h"
 #include "speiz_rlgr.h"
 #include "unity.h"
@@ -11,10 +12,9 @@ static uint8_t bytes[MAX_NUMBERS * SPEIZ_RLGR_MAX_BITS / 8 + 8];
 static uint32_t numbers[MAX_NUMBERS];
 static speiz_rlgr_t rlgr;
 static speiz_bit_writer_t writer;
-static uint32_t random_state;
 
 static void start(void) {
-  writer = (speiz_bit_writer_t){bytes, 0, SPEIZ_FORWARDS};
+  writer = (speiz_bit_writer_t){.first = bytes, .direction = SPEIZ_FORWARDS};
   speiz_rlgr_start(&rlgr, &writer);
 }
 
@@ -25,15 +25,8 @@ void setUp(void) {
 }
 void tearDown(void) {}
 
-static uint32_t next_random(void) {
-  random_state ^= random_state << 13;
-  random_state ^= random_state >> 17;
-  random_state ^= random_state << 5;
-  return random_state;
-}
-
 static void check_reading_returns(const uint32_t *expected, uint32_t count) {
-  speiz_bit_reader_t reader = {bytes, sizeof bytes, 0, SPEIZ_FORWARDS};
+  speiz_bit_reader_t reader = {.first = bytes, .size = sizeof bytes, .direction = SPEIZ_FORWARDS};
   speiz_rlgr_t reading;
   speiz_rlgr_open(&reading, &reader);
   for (uint32_t i = 0; i < count; i++) {
@@ -51,8 +44,8 @@ static void write_and_check(const uint32_t *list, uint32_t count) {
   check_reading_returns(list, count);
 }
 
-/* The expected bytes were calculated by a separate program. They must never change, because devices
- * in the field already store data in this format. */
+/* The expected bytes were calculated by a separate program. If they change, the format on
+ * flash changed, and data on existing devices can no longer be read. */
 static void test_format_stays_the_same(void) {
   const uint32_t list[] = {0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 1, 1000, 0xFFFFFFFF, 0, 7, 0, 0};
   const uint8_t expected[] = {0x00, 0x0F, 0xC3, 0x7F, 0xFF, 0x80, 0x00, 0x01, 0xF4,
@@ -104,7 +97,7 @@ static void test_longest_run_is_limited(void) {
   speiz_rlgr_finish(&rlgr, &writer);
   TEST_ASSERT_EQUAL_UINT8(120 - 6, rlgr.run_level);
 
-  speiz_bit_reader_t reader = {bytes, sizeof bytes, 0, SPEIZ_FORWARDS};
+  speiz_bit_reader_t reader = {.first = bytes, .size = sizeof bytes, .direction = SPEIZ_FORWARDS};
   speiz_rlgr_t reading;
   speiz_rlgr_open(&reading, &reader);
   for (uint32_t i = 0; i < zeros; i++) {
@@ -114,18 +107,17 @@ static void test_longest_run_is_limited(void) {
 }
 
 static void test_one_number_never_takes_more_than_the_maximum(void) {
+  uint32_t most_bits = 0;
   for (uint32_t run_level = 0; run_level <= 120; run_level++) {
-    for (uint32_t number_level = 0; number_level <= 208; number_level += 8) {
-      rlgr = (speiz_rlgr_t){(uint8_t)run_level, (uint8_t)number_level, 0, false};
-      start();
-      uint16_t before = writer.bits_used;
-      speiz_rlgr_put(&rlgr, &writer, 0);
+    for (uint32_t number_level = 0; number_level <= 208; number_level++) {
+      rlgr = (speiz_rlgr_t){.run_level = (uint8_t)run_level, .number_level = (uint8_t)number_level};
+      writer.bits_used = 0;
       speiz_rlgr_put(&rlgr, &writer, UINT32_MAX);
       speiz_rlgr_finish(&rlgr, &writer);
-      TEST_ASSERT_LESS_OR_EQUAL_UINT16(SPEIZ_RLGR_MAX_BITS + (run_level < 8 ? 48 : 0),
-                                       writer.bits_used - before);
+      most_bits = writer.bits_used > most_bits ? writer.bits_used : most_bits;
     }
   }
+  TEST_ASSERT_EQUAL_UINT32(SPEIZ_RLGR_MAX_BITS, most_bits);
 }
 
 static void test_random_numbers_of_every_size_survive(void) {

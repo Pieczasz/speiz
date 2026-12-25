@@ -12,7 +12,7 @@
 typedef struct speiz_block_header {
   uint32_t block_seq;
   uint32_t boot_id;
-  uint64_t t_base;
+  uint64_t first_time;
   uint32_t schema_hash;
 } speiz_block_header_t;
 

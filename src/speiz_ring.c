@@ -77,7 +77,7 @@ static int skip_unsupported_blocks(speiz_ring_t *ring) {
   return -1;
 }
 
-int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t t_base,
+int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t first_time,
                        uint32_t schema_hash) {
   if (skip_unsupported_blocks(ring) != 0) {
     return -1;
@@ -87,7 +87,7 @@ int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t t_base,
   uint32_t block = ring->next_block;
   speiz_block_header_t header = {.block_seq = ring->next_seq,
                                  .boot_id = boot_id,
-                                 .t_base = t_base,
+                                 .first_time = first_time,
                                  .schema_hash = schema_hash};
   uint8_t bytes[SPEIZ_BLOCK_HEADER_SIZE];
   speiz_block_header_encode(&header, bytes);

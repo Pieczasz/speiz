@@ -4,7 +4,8 @@
 void speiz_put_bits(speiz_bit_writer_t *writer, uint32_t value, uint32_t count) {
   while (count > 0) {
     count--;
-    uint8_t *byte = writer->first + writer->direction * (writer->bits_used / 8);
+    int32_t index = writer->bits_used / 8;
+    uint8_t *byte = &writer->first[writer->direction * index];
     uint32_t bit_in_byte = writer->bits_used % 8u;
     if (bit_in_byte == 0) {
       *byte = 0;

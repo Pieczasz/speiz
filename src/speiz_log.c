@@ -57,8 +57,8 @@ int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema
   return log->ring.empty ? 0 : resume(log);
 }
 
-static int start_block(speiz_log_t *log, uint64_t t_start) {
-  int result = speiz_ring_advance(&log->ring, log->boot_id, t_start, log->schema_hash);
+static int start_block(speiz_log_t *log, uint64_t first_time) {
+  int result = speiz_ring_advance(&log->ring, log->boot_id, first_time, log->schema_hash);
   log->write_off = result == 0 ? SPEIZ_BLOCK_HEADER_SIZE : log->ring.flash->block_size;
   return result;
 }
@@ -81,7 +81,7 @@ static int write_chunk(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *
 int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *chunk) {
   const speiz_flash_t *flash = log->ring.flash;
 
-  if (header->t_start > SPEIZ_CHUNK_MAX_TIME ||
+  if (header->first_time > SPEIZ_CHUNK_MAX_TIME ||
       !speiz_chunk_fits(flash, header->payload_size, flash->block_size - SPEIZ_BLOCK_HEADER_SIZE)) {
     return -1;
   }
@@ -93,7 +93,7 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
   while (log->failed_blocks < SPEIZ_LOG_MAX_FAILED_BLOCKS) {
     int result = 0;
     if (size > flash->block_size - log->write_off) {
-      result = start_block(log, header->t_start);
+      result = start_block(log, header->first_time);
     }
     if (result == 0) {
       result = write_chunk(log, header, chunk, size);

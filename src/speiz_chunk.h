@@ -11,7 +11,7 @@
 #define SPEIZ_CHUNK_MAX_RESTARTS 127u
 
 typedef struct speiz_chunk_header {
-  uint64_t t_start;
+  uint64_t first_time;
   uint32_t content_crc; /* leaves out the last two fields, filled in by speiz_chunk_check */
   uint16_t payload_size;
   uint8_t series;

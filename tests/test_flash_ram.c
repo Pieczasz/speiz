@@ -14,15 +14,15 @@ static speiz_flash_t flash;
 void setUp(void) { speiz_flash_ram_init(&ram, &flash, memory, BLOCK_SIZE, BLOCK_COUNT, 1); }
 void tearDown(void) {}
 
-static int block_is_erased(uint32_t block) {
+static bool block_is_erased(uint32_t block) {
   uint8_t content[BLOCK_SIZE];
   TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, block, 0, content, BLOCK_SIZE));
   for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
     if (content[i] != 0xFF) {
-      return 0;
+      return false;
     }
   }
-  return 1;
+  return true;
 }
 
 static void test_init_copies_the_shape_into_the_contract(void) {

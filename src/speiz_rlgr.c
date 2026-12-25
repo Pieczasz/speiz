@@ -2,8 +2,8 @@
 #include "speiz_rlgr.h"
 
 #define LEVELS_PER_BIT 8u
-#define MAX_RUN_LEVEL 120
-#define MAX_NUMBER_LEVEL 208
+#define MAX_RUN_LEVEL (15 * 8)
+#define MAX_NUMBER_LEVEL (26 * 8)
 
 /* This many ones in a row mean that all 32 bits of the number follow. */
 #define ESCAPE_ONES 16u
@@ -13,8 +13,9 @@ enum {
   NUMBER_START_BITS = 5,
 };
 
-/* How much run_level changes. Writer and reader must use the same steps. */
+/* How much the levels change. Data on flash depends on these steps, so they can never change. */
 enum {
+  LEVEL_NO_ONES = -2,
   LEVEL_ZERO = 3,
   LEVEL_NOT_ZERO = -3,
   LEVEL_FULL_RUN = 4,
@@ -37,7 +38,7 @@ static void change_run_level(speiz_rlgr_t *rlgr, int32_t change) {
  */
 static void adapt_number_level(speiz_rlgr_t *rlgr, uint32_t ones) {
   if (ones == 0) {
-    rlgr->number_level = change_level(rlgr->number_level, -2, MAX_NUMBER_LEVEL);
+    rlgr->number_level = change_level(rlgr->number_level, LEVEL_NO_ONES, MAX_NUMBER_LEVEL);
   } else if (ones > 1) {
     rlgr->number_level = change_level(rlgr->number_level, (int32_t)ones, MAX_NUMBER_LEVEL);
   }
@@ -48,11 +49,12 @@ static void put_number(speiz_rlgr_t *rlgr, speiz_bit_writer_t *writer, uint32_t 
   uint32_t ones = number >> low_bits;
 
   if (ones < ESCAPE_ONES) {
-    speiz_put_bits(writer, (1u << (ones + 1)) - 2, ones + 1);
+    speiz_put_bits(writer, UINT32_MAX, ones);
+    speiz_put_bits(writer, 0, 1);
     speiz_put_bits(writer, number, low_bits);
   } else {
     ones = ESCAPE_ONES;
-    speiz_put_bits(writer, (1u << ESCAPE_ONES) - 1, ESCAPE_ONES);
+    speiz_put_bits(writer, UINT32_MAX, ESCAPE_ONES);
     speiz_put_bits(writer, number, 32);
   }
   adapt_number_level(rlgr, ones);

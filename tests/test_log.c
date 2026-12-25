@@ -34,7 +34,7 @@ static uint8_t payload_byte(uint32_t number, uint32_t i) { return (uint8_t)(numb
 static int append(uint32_t number) {
   uint8_t chunk[SPEIZ_CHUNK_HEADER_SIZE + MAX_PAYLOAD + 32];
   speiz_chunk_header_t header = {
-      .t_start = number,
+      .first_time = number,
       .payload_size = payload_size_of(number),
       .series = series_of(number),
       .codec = 5,
@@ -61,7 +61,7 @@ static uint32_t read_all(uint32_t *numbers) {
 
   while ((result = speiz_log_next(&log_, &cursor, &entry)) == 1) {
     uint8_t payload[MAX_PAYLOAD];
-    uint32_t number = (uint32_t)entry.header.t_start;
+    uint32_t number = (uint32_t)entry.header.first_time;
 
     TEST_ASSERT_EQUAL_UINT8(series_of(number), entry.header.series);
     TEST_ASSERT_EQUAL_UINT16(payload_size_of(number), entry.header.payload_size);
@@ -170,16 +170,16 @@ static void test_chunk_sizes_that_cannot_be_stored_are_refused(void) {
 
 static void test_time_that_does_not_fit_is_refused(void) {
   uint8_t chunk[SPEIZ_CHUNK_HEADER_SIZE + 4] = {0};
-  speiz_chunk_header_t header = {.t_start = SPEIZ_CHUNK_MAX_TIME, .payload_size = 1};
+  speiz_chunk_header_t header = {.first_time = SPEIZ_CHUNK_MAX_TIME, .payload_size = 1};
   open_log();
   TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log_, &header, chunk));
   speiz_log_cursor_t cursor = speiz_log_begin(&log_);
   speiz_log_entry_t entry;
   TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log_, &cursor, &entry));
-  TEST_ASSERT_EQUAL_HEX64(SPEIZ_CHUNK_MAX_TIME, entry.header.t_start);
+  TEST_ASSERT_EQUAL_HEX64(SPEIZ_CHUNK_MAX_TIME, entry.header.first_time);
 
   uint32_t prog_calls = ram.prog_calls;
-  header.t_start++;
+  header.first_time++;
   TEST_ASSERT_EQUAL_INT(-1, speiz_log_append(&log_, &header, chunk));
   TEST_ASSERT_EQUAL_UINT32(prog_calls, ram.prog_calls);
 }
@@ -290,7 +290,7 @@ static void test_reading_continues_after_a_read_error(void) {
         failed = true;
         continue;
       }
-      TEST_ASSERT_EQUAL_UINT32(numbers_before[count], (uint32_t)entry.header.t_start);
+      TEST_ASSERT_EQUAL_UINT32(numbers_before[count], (uint32_t)entry.header.first_time);
       count++;
     }
     TEST_ASSERT_EQUAL_UINT32(expected, count);
