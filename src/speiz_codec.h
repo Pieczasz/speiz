@@ -12,7 +12,7 @@
 
 /* Payload: number of samples minus 1, then the values, then the times. The times are stored
  * backwards from the last byte. This way both can grow in one buffer while samples arrive, and the
- * reader finds both without a stored length. */
+ * reader finds both without a stored length. The encoder also counts in the first byte. */
 typedef struct speiz_encoder {
   uint64_t first_time;
   uint64_t last_time;
@@ -22,8 +22,6 @@ typedef struct speiz_encoder {
   speiz_bit_writer_t time_bits;
   speiz_rlgr_t value_coder;
   speiz_rlgr_t time_coder;
-  uint16_t capacity;
-  uint16_t count;
 } speiz_encoder_t;
 
 typedef struct speiz_decoder {
@@ -34,8 +32,7 @@ typedef struct speiz_decoder {
   uint64_t time;
   uint32_t step;
   uint32_t value;
-  uint16_t count;
-  uint16_t index;
+  uint16_t samples_left;
 } speiz_decoder_t;
 
 /* `capacity` is at least SPEIZ_CODEC_MIN_CAPACITY. */

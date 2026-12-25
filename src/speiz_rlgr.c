@@ -8,6 +8,9 @@
 /* This many ones in a row mean that all 32 bits of the number follow. */
 #define ESCAPE_ONES 16u
 
+/* Set in `zeros` while reading if a number ends the run. At most 0x7FFF zeros come before it. */
+#define NUMBER_FOLLOWS 0x8000u
+
 enum {
   RUN_START_BITS = 4,
   NUMBER_START_BITS = 5,
@@ -120,36 +123,30 @@ void speiz_rlgr_open(speiz_rlgr_t *rlgr, speiz_bit_reader_t *reader) {
   rlgr->run_level = (uint8_t)(speiz_get_bits(reader, RUN_START_BITS) * LEVELS_PER_BIT);
   rlgr->number_level = (uint8_t)(speiz_get_bits(reader, NUMBER_START_BITS) * LEVELS_PER_BIT);
   rlgr->zeros = 0;
-  rlgr->number_after_run = false;
-}
-
-static void read_run(speiz_rlgr_t *rlgr, speiz_bit_reader_t *reader, uint32_t run_bits) {
-  if (speiz_get_bits(reader, 1) == 0) {
-    rlgr->zeros = (uint16_t)(1u << run_bits);
-    change_run_level(rlgr, LEVEL_FULL_RUN);
-  } else {
-    rlgr->zeros = (uint16_t)speiz_get_bits(reader, run_bits);
-    rlgr->number_after_run = true;
-  }
 }
 
 uint32_t speiz_rlgr_get(speiz_rlgr_t *rlgr, speiz_bit_reader_t *reader) {
   uint32_t run_bits = rlgr->run_level / LEVELS_PER_BIT;
   uint32_t number;
 
-  if (rlgr->zeros == 0 && !rlgr->number_after_run) {
-    if (run_bits == 0) {
-      number = get_number(rlgr, reader);
-      change_run_level(rlgr, number == 0 ? LEVEL_ZERO : LEVEL_NOT_ZERO);
-      return number;
-    }
-    read_run(rlgr, reader, run_bits);
+  if (run_bits == 0) {
+    number = get_number(rlgr, reader);
+    change_run_level(rlgr, number == 0 ? LEVEL_ZERO : LEVEL_NOT_ZERO);
+    return number;
   }
-  if (rlgr->zeros > 0) {
+  if (rlgr->zeros == 0) {
+    if (speiz_get_bits(reader, 1) == 0) {
+      rlgr->zeros = (uint16_t)((1u << run_bits) - 1);
+      change_run_level(rlgr, LEVEL_FULL_RUN);
+      return 0;
+    }
+    rlgr->zeros = (uint16_t)(NUMBER_FOLLOWS | speiz_get_bits(reader, run_bits));
+  }
+  if (rlgr->zeros != NUMBER_FOLLOWS) {
     rlgr->zeros--;
     return 0;
   }
-  rlgr->number_after_run = false;
+  rlgr->zeros = 0;
   number = get_number(rlgr, reader) + 1;
   change_run_level(rlgr, LEVEL_BROKEN_RUN);
   return number;

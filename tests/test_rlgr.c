@@ -4,6 +4,7 @@
 #include "speiz_rlgr.h"
 #include "unity.h"
 
+#include <stdbool.h>
 #include <string.h>
 
 #define MAX_NUMBERS 256u

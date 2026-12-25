@@ -41,20 +41,26 @@ void speiz_encoder_init(speiz_encoder_t *encoder, uint8_t *payload, uint16_t cap
       (speiz_bit_writer_t){.first = payload + COUNT_SIZE, .direction = SPEIZ_FORWARDS};
   encoder->time_bits =
       (speiz_bit_writer_t){.first = payload + capacity - 1, .direction = SPEIZ_BACKWARDS};
-  encoder->capacity = capacity;
 }
 
+static uint8_t *payload_of(const speiz_encoder_t *encoder) {
+  return encoder->value_bits.first - COUNT_SIZE;
+}
+
+static bool is_empty(const speiz_encoder_t *encoder) { return encoder->value_bits.bits_used == 0; }
+
 static void start_payload(speiz_encoder_t *encoder, uint64_t time, uint32_t value) {
-  encoder->value_bits.bits_used = 0;
-  encoder->time_bits.bits_used = 0;
+  payload_of(encoder)[0] = 0;
   encoder->first_time = time;
   start_numbers(&encoder->value_coder, &encoder->value_bits, zigzag(value));
 }
 
 static bool has_room(const speiz_encoder_t *encoder) {
+  const uint8_t *payload = payload_of(encoder);
+  uint32_t capacity = (uint32_t)(encoder->time_bits.first + 1 - payload);
   uint32_t used = COUNT_SIZE + bytes_for(encoder->value_bits.bits_used + SPEIZ_RLGR_MAX_BITS) +
                   bytes_for(encoder->time_bits.bits_used + SPEIZ_RLGR_MAX_BITS);
-  return encoder->count < SPEIZ_CODEC_MAX_SAMPLES && used <= encoder->capacity;
+  return payload[0] < SPEIZ_CODEC_MAX_SAMPLES - 1 && used <= capacity;
 }
 
 static bool continues_payload(const speiz_encoder_t *encoder, uint64_t time) {
@@ -62,7 +68,7 @@ static bool continues_payload(const speiz_encoder_t *encoder, uint64_t time) {
 }
 
 static void add_step(speiz_encoder_t *encoder, uint32_t step) {
-  if (encoder->count == 1) {
+  if (encoder->time_bits.bits_used == 0) {
     start_numbers(&encoder->time_coder, &encoder->time_bits, step);
   } else {
     speiz_rlgr_put(&encoder->time_coder, &encoder->time_bits, zigzag(step - encoder->last_step));
@@ -73,34 +79,34 @@ static void add_step(speiz_encoder_t *encoder, uint32_t step) {
 bool speiz_encoder_add(speiz_encoder_t *encoder, uint64_t time, int32_t value) {
   uint32_t new_value = (uint32_t)value;
 
-  if (encoder->count == 0) {
+  if (is_empty(encoder)) {
     start_payload(encoder, time, new_value);
   } else if (continues_payload(encoder, time)) {
     uint32_t change = zigzag(new_value - encoder->last_value);
     speiz_rlgr_put(&encoder->value_coder, &encoder->value_bits, change);
     add_step(encoder, (uint32_t)(time - encoder->last_time));
+    payload_of(encoder)[0]++;
   } else {
     return false;
   }
   encoder->last_time = time;
   encoder->last_value = new_value;
-  encoder->count++;
   return true;
 }
 
 uint16_t speiz_encoder_finish(speiz_encoder_t *encoder) {
-  if (encoder->count == 0) {
+  if (is_empty(encoder)) {
     return 0;
   }
   speiz_rlgr_finish(&encoder->value_coder, &encoder->value_bits);
   speiz_rlgr_finish(&encoder->time_coder, &encoder->time_bits);
 
-  uint8_t *payload = encoder->value_bits.first - COUNT_SIZE;
+  uint8_t *payload = payload_of(encoder);
   uint32_t times_off = COUNT_SIZE + bytes_for(encoder->value_bits.bits_used);
   uint32_t times_size = bytes_for(encoder->time_bits.bits_used);
-  memmove(payload + times_off, payload + encoder->capacity - times_size, times_size);
-  payload[0] = (uint8_t)(encoder->count - 1);
-  encoder->count = 0;
+  memmove(payload + times_off, encoder->time_bits.first + 1 - times_size, times_size);
+  encoder->value_bits.bits_used = 0;
+  encoder->time_bits.bits_used = 0;
   return (uint16_t)(times_off + times_size);
 }
 
@@ -116,11 +122,11 @@ void speiz_decoder_init(speiz_decoder_t *decoder, const uint8_t *payload, uint16
   decoder->time_bits = (speiz_bit_reader_t){
       .first = payload + payload_size - 1, .size = size, .direction = SPEIZ_BACKWARDS};
   decoder->time = first_time;
-  decoder->count = (uint16_t)(payload[0] + 1);
+  decoder->samples_left = (uint16_t)(payload[0] + 1);
 }
 
 static uint32_t next_step(speiz_decoder_t *decoder) {
-  if (decoder->index == 1) {
+  if (decoder->time_bits.bits_used == 0) {
     return open_numbers(&decoder->time_coder, &decoder->time_bits);
   }
   return decoder->step + unzigzag(speiz_rlgr_get(&decoder->time_coder, &decoder->time_bits));
@@ -132,10 +138,10 @@ static bool read_too_much(const speiz_decoder_t *decoder) {
 }
 
 int speiz_decoder_next(speiz_decoder_t *decoder, uint64_t *time, int32_t *value) {
-  if (decoder->index == decoder->count) {
+  if (decoder->samples_left == 0) {
     return 0;
   }
-  if (decoder->index == 0) {
+  if (decoder->value_bits.bits_used == 0) {
     decoder->value = unzigzag(open_numbers(&decoder->value_coder, &decoder->value_bits));
   } else {
     decoder->value += unzigzag(speiz_rlgr_get(&decoder->value_coder, &decoder->value_bits));
@@ -143,10 +149,10 @@ int speiz_decoder_next(speiz_decoder_t *decoder, uint64_t *time, int32_t *value)
     decoder->time += decoder->step;
   }
   if (read_too_much(decoder)) {
-    decoder->count = decoder->index;
+    decoder->samples_left = 0;
     return -1;
   }
-  decoder->index++;
+  decoder->samples_left--;
   *time = decoder->time;
   *value = (int32_t)decoder->value;
   return 1;
