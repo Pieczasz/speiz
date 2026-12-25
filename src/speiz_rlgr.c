@@ -51,15 +51,15 @@ static void put_number(speiz_rlgr_t *rlgr, speiz_bit_writer_t *writer, uint32_t 
   uint32_t low_bits = rlgr->number_level / LEVELS_PER_BIT;
   uint32_t ones = number >> low_bits;
 
-  if (ones < ESCAPE_ONES) {
-    speiz_put_bits(writer, UINT32_MAX, ones);
-    speiz_put_bits(writer, 0, 1);
-    speiz_put_bits(writer, number, low_bits);
-  } else {
+  if (ones >= ESCAPE_ONES) {
     ones = ESCAPE_ONES;
-    speiz_put_bits(writer, UINT32_MAX, ESCAPE_ONES);
-    speiz_put_bits(writer, number, 32);
+    low_bits = 32;
   }
+  speiz_put_bits(writer, UINT32_MAX, ones);
+  if (ones < ESCAPE_ONES) {
+    speiz_put_bits(writer, 0, 1);
+  }
+  speiz_put_bits(writer, number, low_bits);
   adapt_number_level(rlgr, ones);
 }
 
