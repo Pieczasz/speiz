@@ -61,14 +61,15 @@ int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema
 
 /* Reads the chunk back like a reader does, because a damaged chunk before it could hide it. */
 static bool write_chunk(speiz_log_t *log, const uint8_t *chunk, uint32_t size,
-                        uint32_t payload_off) {
+                        uint32_t header_size) {
   const speiz_flash_t *flash = log->ring.flash;
   speiz_place_t *newest = &log->ring.newest;
   speiz_chunk_header_t found;
 
   log->write_failed = true;
   if (flash->prog(flash->ctx, newest->block, log->write_off, chunk, size) != 0 ||
-      speiz_chunk_find(flash, newest, &found) != 1 || found.payload_off != payload_off) {
+      speiz_chunk_find(flash, newest, &found) != 1 ||
+      found.payload_off != log->write_off + header_size) {
     return false;
   }
   log->write_off = newest->off;
@@ -106,7 +107,7 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
         log->write_off = SPEIZ_BLOCK_HEADER_SIZE;
         continue;
       }
-    } else if (write_chunk(log, start, size, log->write_off + header_size)) {
+    } else if (write_chunk(log, start, size, header_size)) {
       return 0;
     }
 
