@@ -17,17 +17,20 @@ const char *speiz_version(void);
 
 #define SPEIZ_MIN_BLOCK_SIZE 128u
 
-/* The callbacks return 0 on success. An error means that the flash cannot be reached. */
+/* The functions return 0 on success. If prog or erase fails, speiz tries another block. */
 typedef struct speiz_flash {
-  void *ctx;
+  void *ctx;            /* handed to every call, for your own use */
   uint32_t block_size;  /* a power of two, and at least SPEIZ_MIN_BLOCK_SIZE bytes */
   uint32_t block_count; /* at least 2, better 4, because blocks wear out */
   uint16_t prog_size;   /* smallest unit that can be written: 1, 2, 4, 8, 16 or 32 bytes */
 
-  /* Damaged data is not an error, the checksums notice it. */
+  /* `off` and `len` can be odd. Damaged data is not an error, the checksums notice it. Wait here
+   * while the chip is busy. After a restart it may still be erasing. */
   int (*read)(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t len);
 
-  /* `off` and `len` are multiples of prog_size, but the write can cross flash pages. */
+  /* `off` and `len` are multiples of prog_size. Many chips cannot write across the end of a page,
+   * often 256 bytes, so split there. `buf` can start at an odd address, so use memcpy to get whole
+   * words from it. */
   int (*prog)(void *ctx, uint32_t block, uint32_t off, const void *buf, uint32_t len);
 
   /* Afterwards the whole block must read as 0xFF. */
