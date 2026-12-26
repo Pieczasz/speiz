@@ -16,7 +16,7 @@ typedef struct speiz_log {
   uint32_t next_seq;
   uint32_t boot_id;
   uint32_t schema_hash;
-  bool is_open;    /* not if opening failed, or after too many failed blocks */
+  bool is_open;    /* not if opening failed or missed a block, or after too many failed blocks */
   bool second_try; /* the next chunk may be readable already */
 } speiz_log_t;
 

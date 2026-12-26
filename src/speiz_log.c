@@ -69,12 +69,16 @@ static uint32_t block_to_erase(const speiz_log_t *log, uint32_t last) {
 }
 
 /* Erases a block to continue in it. It counts as full if that fails. Returns false, and erases
- * nothing, if reading fails. */
+ * nothing, if reading fails or if speiz_log_open has missed this block. */
 static bool start_block(speiz_log_t *log, uint32_t block, uint64_t first_time) {
   const speiz_flash_t *flash = log->flash;
-  speiz_block_header_t header;
+  speiz_block_header_t header = {0};
 
   if (speiz_block_header_read(flash, block, &header) == -1) {
+    return false;
+  }
+  if (header.block_seq >= log->next_seq) {
+    log->is_open = false;
     return false;
   }
   header = (speiz_block_header_t){.block_seq = log->next_seq++,

@@ -422,6 +422,49 @@ static void test_nothing_is_written_if_opening_failed(void) {
   expect_nothing_is_written();
 }
 
+static int (*ram_read)(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t len);
+static uint32_t missed_blocks; /* bit n is set: block n looks erased, and there is no error */
+
+static int read_nothing_from_missed_blocks(void *ctx, uint32_t block, uint32_t off, void *buf,
+                                           uint32_t len) {
+  int result = ram_read(ctx, block, off, buf, len);
+  if ((missed_blocks >> block & 1u) != 0) {
+    memset(buf, 0xFF, len);
+  }
+  return result;
+}
+
+static void miss_blocks_while_opening(uint32_t blocks) {
+  missed_blocks = blocks;
+  ram_read = flash.read;
+  flash.read = read_nothing_from_missed_blocks;
+  open_log();
+  flash.read = ram_read;
+}
+
+/* A chip that is not ready yet can look erased. */
+static void test_newest_block_stays_if_opening_has_missed_it(void) {
+  for (uint32_t missed = 1; missed <= (1u << BLOCK_COUNT) - 1; missed++) {
+    setUp();
+    open_log();
+    save_range(1, 20);
+    bool newest_is_missed = (missed >> log_.newest_block & 1u) != 0;
+    read_all(&before);
+
+    miss_blocks_while_opening(missed);
+    log_.write_off = BLOCK_SIZE;
+    if (newest_is_missed) {
+      TEST_ASSERT_EQUAL_INT(-1, append(21));
+      TEST_ASSERT_EQUAL_INT(-1, append(21));
+      expect_only_the_oldest_blocks_are_lost(0);
+      open_log();
+    }
+    save(21);
+    TEST_ASSERT_EQUAL_UINT32(21, newest_chunk());
+    TEST_ASSERT_EQUAL_UINT32(20, after.number[after.chunks - 2]);
+  }
+}
+
 static void test_reading_continues_after_a_read_error(void) {
   open_log();
   save_range(1, 5);
@@ -812,6 +855,7 @@ int main(void) {
 
   RUN_TEST(test_opening_reports_every_read_error);
   RUN_TEST(test_nothing_is_written_if_opening_failed);
+  RUN_TEST(test_newest_block_stays_if_opening_has_missed_it);
   RUN_TEST(test_reading_continues_after_a_read_error);
   RUN_TEST(test_one_read_error_during_append_does_not_stop_saving);
   RUN_TEST(test_failed_append_leaves_the_newest_block_alone);
