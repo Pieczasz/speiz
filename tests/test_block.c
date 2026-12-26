@@ -138,9 +138,10 @@ static void test_read_notices_every_other_size(void) {
 }
 
 static void test_errors_of_the_flash_are_reported(void) {
-  result = -1;
-  TEST_ASSERT_EQUAL_INT(-1, speiz_block_header_write(&FLASH, 3, &EXAMPLE));
-  TEST_ASSERT_EQUAL_INT(-1, read_example());
+  for (result = -1; result <= 1; result += 2) {
+    TEST_ASSERT_EQUAL_INT(result, speiz_block_header_write(&FLASH, 3, &EXAMPLE));
+    TEST_ASSERT_EQUAL_INT(-1, read_example());
+  }
 }
 
 static void test_only_a_valid_block_changes_the_header(void) {

@@ -79,7 +79,7 @@ static int ram_read(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t
   speiz_flash_ram_t *ram = ctx;
 
   if (!ram->powered || !in_range(ram, block, off, len) || read_fails(ram)) {
-    return -1;
+    return SPEIZ_FLASH_RAM_ERROR;
   }
   memcpy(buf, block_start(ram, block) + off, len);
   return 0;
@@ -90,26 +90,26 @@ static int ram_prog(void *ctx, uint32_t block, uint32_t off, const void *buf, ui
   const uint8_t *data = buf;
 
   if (!ram->powered || !in_range(ram, block, off, len)) {
-    return -1;
+    return SPEIZ_FLASH_RAM_ERROR;
   }
   if (off % ram->prog_size != 0 || len % ram->prog_size != 0) {
-    return -1;
+    return SPEIZ_FLASH_RAM_ERROR;
   }
 
   uint8_t *target = block_start(ram, block) + off;
   if (ram->strict && !is_erased(target, len)) {
-    return -1;
+    return SPEIZ_FLASH_RAM_ERROR;
   }
   if (has_fault(ram, block, SPEIZ_FLASH_RAM_PROG_FAILS) ||
       (off > 0 && has_fault(ram, block, SPEIZ_FLASH_RAM_PROG_FAILS_BEHIND_THE_START))) {
-    return -1;
+    return SPEIZ_FLASH_RAM_ERROR;
   }
 
   ram->prog_calls++;
   for (uint32_t unit = 0; unit < len; unit += ram->prog_size) {
     if (!power_survives_one_unit(ram)) {
       prog_half(ram, target + unit, data + unit);
-      return -1;
+      return SPEIZ_FLASH_RAM_ERROR;
     }
     for (uint32_t i = unit; i < unit + ram->prog_size; i++) {
       target[i] &= data[i]; /* NOR flash can only turn 1 bits into 0 bits */
@@ -126,17 +126,17 @@ static int ram_erase(void *ctx, uint32_t block) {
   speiz_flash_ram_t *ram = ctx;
 
   if (!ram->powered || block >= ram->block_count) {
-    return -1;
+    return SPEIZ_FLASH_RAM_ERROR;
   }
   if (has_fault(ram, block, SPEIZ_FLASH_RAM_ERASE_FAILS)) {
-    return -1;
+    return SPEIZ_FLASH_RAM_ERROR;
   }
   if (has_fault(ram, block, SPEIZ_FLASH_RAM_ERASE_DOES_NOTHING)) {
     return 0;
   }
   if (!power_survives_one_unit(ram)) {
     erase_half(ram, block_start(ram, block));
-    return -1;
+    return SPEIZ_FLASH_RAM_ERROR;
   }
   memset(block_start(ram, block), 0xFF, ram->block_size);
   ram->erase_calls++;

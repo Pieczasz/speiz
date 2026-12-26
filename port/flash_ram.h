@@ -6,6 +6,9 @@
 
 #include <stdbool.h>
 
+/* Only 0 means success, and the drivers of many chips return positive errors. */
+#define SPEIZ_FLASH_RAM_ERROR 1
+
 typedef enum speiz_flash_ram_fault {
   SPEIZ_FLASH_RAM_ERASE_FAILS,
   SPEIZ_FLASH_RAM_ERASE_DOES_NOTHING,
@@ -44,8 +47,7 @@ void speiz_flash_ram_init(speiz_flash_ram_t *ram, speiz_flash_t *flash, uint8_t 
 /* One program unit or one block erase counts as one unit of work. */
 void speiz_flash_ram_cut_power_after(speiz_flash_ram_t *ram, uint32_t units);
 
-/* From now on a cut leaves the unit or block in progress half finished, with random bits changed.
- */
+/* From now on a cut leaves the unit or block in progress half finished, with random bits. */
 void speiz_flash_ram_tear_on_cut(speiz_flash_ram_t *ram, uint32_t seed);
 
 void speiz_flash_ram_power_on(speiz_flash_ram_t *ram);
