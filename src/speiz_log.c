@@ -89,8 +89,8 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
   uint8_t *payload = chunk + SPEIZ_CHUNK_MAX_HEADER_SIZE;
 
   if (header->series > SPEIZ_CHUNK_MAX_SERIES ||
-      !speiz_chunk_fits(flash, SPEIZ_CHUNK_MAX_HEADER_SIZE, header->payload_size,
-                        flash->block_size - SPEIZ_BLOCK_HEADER_SIZE)) {
+      !speiz_chunk_fits(flash, SPEIZ_BLOCK_HEADER_SIZE + SPEIZ_CHUNK_MAX_HEADER_SIZE,
+                        header->payload_size)) {
     return -1;
   }
   memset(payload + header->payload_size, ERASED_BYTE, flash->prog_size - 1u);

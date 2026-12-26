@@ -31,8 +31,7 @@ typedef struct speiz_chunk_header {
 /* Rounds up to whole program units. */
 uint32_t speiz_chunk_size_on_flash(const speiz_flash_t *flash, uint32_t size);
 
-bool speiz_chunk_fits(const speiz_flash_t *flash, uint32_t header_size, uint32_t payload_size,
-                      uint32_t space);
+bool speiz_chunk_fits(const speiz_flash_t *flash, uint32_t payload_off, uint32_t payload_size);
 
 /* Writes the header right in front of `payload`, where SPEIZ_CHUNK_MAX_HEADER_SIZE bytes are free.
  * Returns where it starts. */

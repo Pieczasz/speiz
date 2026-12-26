@@ -199,12 +199,12 @@ static void test_size_is_rounded_up_to_whole_program_units(void) {
 }
 
 static void test_payload_sizes_that_fit(void) {
-  flash.prog_size = 8;
-  TEST_ASSERT_TRUE(speiz_chunk_fits(&flash, 10, 14, 24));
-  TEST_ASSERT_FALSE(speiz_chunk_fits(&flash, 10, 15, 31));
-  TEST_ASSERT_FALSE(speiz_chunk_fits(&flash, 10, 0, 65536));
-  TEST_ASSERT_TRUE(speiz_chunk_fits(&flash, 10, 0x3FFE, 65536));
-  TEST_ASSERT_FALSE(speiz_chunk_fits(&flash, 10, 0x3FFF, 65536));
+  TEST_ASSERT_TRUE(speiz_chunk_fits(&flash, BLOCK_SIZE - 20, 20));
+  TEST_ASSERT_FALSE(speiz_chunk_fits(&flash, BLOCK_SIZE - 20, 21));
+  TEST_ASSERT_FALSE(speiz_chunk_fits(&flash, OFFSET, 0));
+  flash.block_size = 65536;
+  TEST_ASSERT_TRUE(speiz_chunk_fits(&flash, OFFSET, 0x3FFE));
+  TEST_ASSERT_FALSE(speiz_chunk_fits(&flash, OFFSET, 0x3FFF));
 }
 
 static void test_read_error_is_reported_at_every_read(void) {
