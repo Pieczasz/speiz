@@ -19,9 +19,9 @@ typedef struct speiz_place {
 
 typedef struct speiz_chunk_header {
   uint64_t first_time;
+  uint32_t boot_id; /* at most SPEIZ_CHUNK_MAX_RESTARTS more than the one of the block */
   uint16_t payload_size;
   uint8_t series;
-  uint8_t restarts;     /* since the block was started */
   bool second_try;      /* the first try may have left a readable copy */
   uint32_t payload_crc; /* set by speiz_chunk_find, like payload_off */
   uint32_t payload_off;

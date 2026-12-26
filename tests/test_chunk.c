@@ -23,13 +23,14 @@ static speiz_flash_t flash;
 static speiz_place_t place;
 static speiz_chunk_header_t found;
 
-static const speiz_block_header_t BLOCK_HEADER = {.first_time = 1000, .crc = 0x11223344u};
+static const speiz_block_header_t BLOCK_HEADER = {
+    .boot_id = 7, .first_time = 1000, .crc = 0x11223344u};
 
 static const speiz_chunk_header_t EXAMPLE = {
     .first_time = 6000,
+    .boot_id = 7 + 0x65,
     .payload_size = PAYLOAD_SIZE,
     .series = 0x21,
-    .restarts = 0x65,
     .second_try = true,
 };
 
@@ -72,7 +73,7 @@ static void test_written_chunk_is_valid(void) {
   TEST_ASSERT_EQUAL_HEX64(EXAMPLE.first_time, found.first_time);
   TEST_ASSERT_EQUAL_UINT16(EXAMPLE.payload_size, found.payload_size);
   TEST_ASSERT_EQUAL_HEX8(EXAMPLE.series, found.series);
-  TEST_ASSERT_EQUAL_HEX8(EXAMPLE.restarts, found.restarts);
+  TEST_ASSERT_EQUAL_UINT32(EXAMPLE.boot_id, found.boot_id);
   TEST_ASSERT_TRUE(found.second_try);
   TEST_ASSERT_EQUAL_HEX32(speiz_crc32c(0, payload, PAYLOAD_SIZE), found.payload_crc);
   TEST_ASSERT_EQUAL_UINT32(OFFSET + HEADER_SIZE, found.payload_off);
@@ -80,6 +81,7 @@ static void test_written_chunk_is_valid(void) {
 
 static void check_header_size(uint64_t time_since_block, uint16_t payload_size, uint32_t expected) {
   const speiz_chunk_header_t header = {.first_time = BLOCK_HEADER.first_time + time_since_block,
+                                       .boot_id = BLOCK_HEADER.boot_id,
                                        .payload_size = payload_size};
   setUp();
   chunk = speiz_chunk_seal(buffer, &header, &BLOCK_HEADER);
@@ -89,7 +91,7 @@ static void check_header_size(uint64_t time_since_block, uint16_t payload_size, 
   TEST_ASSERT_EQUAL_INT(1, find_from(OFFSET));
   TEST_ASSERT_EQUAL_HEX64(header.first_time, found.first_time);
   TEST_ASSERT_EQUAL_UINT16(payload_size, found.payload_size);
-  TEST_ASSERT_EQUAL_HEX8(0, found.restarts);
+  TEST_ASSERT_EQUAL_UINT32(BLOCK_HEADER.boot_id, found.boot_id);
   TEST_ASSERT_FALSE(found.second_try);
 }
 
@@ -159,7 +161,8 @@ static void test_search_ends_behind_the_last_byte_that_is_not_erased(void) {
 }
 
 static void test_chunk_is_found_behind_damage_anywhere(void) {
-  const speiz_chunk_header_t header = {.first_time = 1001, .payload_size = 32 - 8};
+  const speiz_chunk_header_t header = {
+      .first_time = 1001, .boot_id = BLOCK_HEADER.boot_id, .payload_size = 32 - 8};
   const uint32_t off = OFFSET + 64;
   chunk = speiz_chunk_seal(buffer, &header, &BLOCK_HEADER);
   flash.prog(flash.ctx, 0, off, chunk, 32);

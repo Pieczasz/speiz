@@ -46,7 +46,8 @@ uint8_t *speiz_chunk_seal(uint8_t *chunk, const speiz_chunk_header_t *header,
   uint8_t *start =
       put_varint_before(payload, zigzag(header->first_time - block_header->first_time));
   start = put_varint_before(start, header->payload_size);
-  *--start = (uint8_t)(header->restarts | (header->second_try ? SECOND_TRY_BIT : 0));
+  uint32_t restarts = header->boot_id - block_header->boot_id;
+  *--start = (uint8_t)(restarts | (header->second_try ? SECOND_TRY_BIT : 0));
   *--start = header->series;
   uint32_t crc = finish_crc(payload_crc, block_header, start, payload);
   start -= sizeof crc;
@@ -98,7 +99,8 @@ static int check(const speiz_flash_t *flash, speiz_place_t *place, speiz_chunk_h
   end = get_varint(end, MAX_TIME_BYTES, &time);
 
   header->series = bytes[OFFSET_SERIES];
-  header->restarts = bytes[OFFSET_RESTARTS] & SPEIZ_CHUNK_MAX_RESTARTS;
+  header->boot_id =
+      place->block_header.boot_id + (bytes[OFFSET_RESTARTS] & SPEIZ_CHUNK_MAX_RESTARTS);
   header->second_try = (bytes[OFFSET_RESTARTS] & SECOND_TRY_BIT) != 0;
   header->payload_size = (uint16_t)payload_size;
   header->first_time = place->block_header.first_time + unzigzag(time);

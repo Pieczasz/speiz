@@ -35,16 +35,16 @@ static uint64_t time_of(uint32_t number) {
   return (uint64_t)(number * 0x9E3779B9u >> number % 32) << 32 | number;
 }
 
-static void expect_right_content(const speiz_log_entry_t *entry, uint32_t number) {
+static void expect_right_content(uint32_t block, const speiz_chunk_header_t *header,
+                                 uint32_t number) {
   uint8_t payload[MAX_PAYLOAD];
 
   assert(number < chunk_count);
-  assert(entry->header.first_time == time_of(number));
-  assert(entry->header.payload_size == chunks[number].size);
-  assert(entry->header.series == chunks[number].series);
-  assert(flash.read(flash.ctx, entry->block, entry->header.payload_off, payload,
-                    entry->header.payload_size) == 0);
-  for (uint32_t i = 0; i < entry->header.payload_size; i++) {
+  assert(header->first_time == time_of(number));
+  assert(header->payload_size == chunks[number].size);
+  assert(header->series == chunks[number].series);
+  assert(flash.read(flash.ctx, block, header->payload_off, payload, header->payload_size) == 0);
+  for (uint32_t i = 0; i < header->payload_size; i++) {
     assert(payload[i] == payload_byte(number, i));
   }
 }
@@ -71,20 +71,20 @@ static uint32_t count_lost_blocks(void) {
 
 static void check(uint32_t blocks_may_be_lost) {
   speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-  speiz_log_entry_t entry;
+  speiz_chunk_header_t header;
   uint32_t next_number = 0;
   int found;
 
   for (uint32_t number = 0; number < chunk_count; number++) {
     chunks[number].found = false;
   }
-  while ((found = speiz_log_next(&log_, &cursor, &entry)) == 1) {
-    uint32_t number = (uint32_t)entry.header.first_time;
-    expect_right_content(&entry, number);
+  while ((found = speiz_log_next(&log_, &cursor, &header)) == 1) {
+    uint32_t number = (uint32_t)header.first_time;
+    expect_right_content(cursor.place.block, &header, number);
     assert(number >= next_number && !chunks[number].lost);
     next_number = number + 1;
     chunks[number].found = true;
-    chunks[number].block = entry.block;
+    chunks[number].block = cursor.place.block;
   }
   assert(found == 0);
   assert(count_lost_blocks() <= blocks_may_be_lost);

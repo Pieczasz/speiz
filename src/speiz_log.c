@@ -15,16 +15,15 @@ static int resume(speiz_log_t *log) {
   speiz_ring_t *ring = &log->ring;
   speiz_place_t place = ring->newest;
   speiz_chunk_header_t chunk;
-  uint8_t restarts = 0;
   int found;
 
   while ((found = speiz_chunk_find(ring->flash, &place, &chunk)) == 1) {
     ring->newest.off = place.off;
     protect(ring, place.block);
-    restarts = chunk.restarts;
+    log->boot_id = chunk.boot_id + 1;
   }
-  log->boot_id += restarts;
-  if (restarts < SPEIZ_CHUNK_MAX_RESTARTS && place.block_header.schema_hash == log->schema_hash) {
+  if (log->boot_id - place.block_header.boot_id <= SPEIZ_CHUNK_MAX_RESTARTS &&
+      place.block_header.schema_hash == log->schema_hash) {
     log->write_off = place.off;
   }
   return found;
@@ -33,11 +32,11 @@ static int resume(speiz_log_t *log) {
 /* The newest block is empty if the power failed during its first chunk. */
 static int find_protected_block(speiz_log_t *log) {
   speiz_log_cursor_t cursor = speiz_log_begin(log);
-  speiz_log_entry_t entry;
+  speiz_chunk_header_t chunk;
   int found;
 
-  while ((found = speiz_log_next(log, &cursor, &entry)) == 1) {
-    protect(&log->ring, entry.block);
+  while ((found = speiz_log_next(log, &cursor, &chunk)) == 1) {
+    protect(&log->ring, cursor.place.block);
     cursor.place.off = log->ring.flash->block_size; /* skip the rest of the block */
   }
   return found;
@@ -80,7 +79,6 @@ static bool write_chunk(speiz_log_t *log, const uint8_t *chunk, uint32_t size,
 
 int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *chunk) {
   const speiz_flash_t *flash = log->ring.flash;
-  const speiz_block_header_t *block_header = &log->ring.newest.block_header;
   uint8_t *payload = chunk + SPEIZ_CHUNK_MAX_HEADER_SIZE;
 
   if (!speiz_chunk_fits(flash, SPEIZ_CHUNK_MAX_HEADER_SIZE, header->payload_size,
@@ -88,11 +86,11 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
     return -1;
   }
   memset(payload + header->payload_size, ERASED_BYTE, flash->prog_size - 1u);
+  header->boot_id = log->boot_id;
 
   while (log->failed_blocks < SPEIZ_LOG_MAX_FAILED_BLOCKS) {
-    header->restarts = (uint8_t)(log->boot_id - block_header->boot_id);
     header->second_try = log->write_failed;
-    const uint8_t *start = speiz_chunk_seal(chunk, header, block_header);
+    const uint8_t *start = speiz_chunk_seal(chunk, header, &log->ring.newest.block_header);
     uint32_t header_size = (uint32_t)(payload - start);
     uint32_t size = speiz_chunk_size_on_flash(flash, header_size + header->payload_size);
 
@@ -123,23 +121,22 @@ speiz_log_cursor_t speiz_log_begin(const speiz_log_t *log) {
                                         .off = log->ring.flash->block_size}};
 }
 
-static bool is_second_copy(const speiz_log_entry_t *entry, const speiz_log_entry_t *last) {
-  return entry->header.second_try && entry->header.series == last->header.series &&
-         entry->header.first_time == last->header.first_time &&
-         entry->header.payload_crc == last->header.payload_crc && entry->boot_id == last->boot_id;
+static bool is_second_copy(const speiz_chunk_header_t *header, const speiz_chunk_header_t *last) {
+  return header->second_try && header->series == last->series &&
+         header->first_time == last->first_time && header->boot_id == last->boot_id &&
+         header->payload_crc == last->payload_crc;
 }
 
-int speiz_log_next(const speiz_log_t *log, speiz_log_cursor_t *cursor, speiz_log_entry_t *entry) {
+int speiz_log_next(const speiz_log_t *log, speiz_log_cursor_t *cursor,
+                   speiz_chunk_header_t *header) {
   const speiz_flash_t *flash = log->ring.flash;
   speiz_place_t *place = &cursor->place;
 
   for (;;) {
-    int found = speiz_chunk_find(flash, place, &entry->header);
+    int found = speiz_chunk_find(flash, place, header);
     if (found == 1) {
-      entry->block = place->block;
-      entry->boot_id = place->block_header.boot_id + entry->header.restarts;
-      if (!is_second_copy(entry, &cursor->last)) {
-        cursor->last = *entry;
+      if (!is_second_copy(header, &cursor->last)) {
+        cursor->last = *header;
         return 1;
       }
     } else if (found == 0) {

@@ -56,19 +56,19 @@ static void append_ok(uint32_t from, uint32_t count) {
 
 static uint32_t read_all(uint32_t *numbers) {
   speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-  speiz_log_entry_t entry;
+  speiz_chunk_header_t header;
   uint32_t count = 0;
   int result;
 
-  while ((result = speiz_log_next(&log_, &cursor, &entry)) == 1) {
+  while ((result = speiz_log_next(&log_, &cursor, &header)) == 1) {
     uint8_t payload[MAX_PAYLOAD];
-    uint32_t number = (uint32_t)entry.header.first_time;
+    uint32_t number = (uint32_t)header.first_time;
 
-    TEST_ASSERT_EQUAL_UINT8(series_of(number), entry.header.series);
-    TEST_ASSERT_EQUAL_UINT16(payload_size_of(number), entry.header.payload_size);
-    TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, entry.block, entry.header.payload_off, payload,
-                                        entry.header.payload_size));
-    for (uint32_t i = 0; i < entry.header.payload_size; i++) {
+    TEST_ASSERT_EQUAL_UINT8(series_of(number), header.series);
+    TEST_ASSERT_EQUAL_UINT16(payload_size_of(number), header.payload_size);
+    TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, cursor.place.block, header.payload_off, payload,
+                                        header.payload_size));
+    for (uint32_t i = 0; i < header.payload_size; i++) {
       TEST_ASSERT_EQUAL_HEX8(payload_byte(number, i), payload[i]);
     }
 
@@ -76,55 +76,57 @@ static uint32_t read_all(uint32_t *numbers) {
     numbers[count++] = number;
   }
   TEST_ASSERT_EQUAL_INT(0, result);
-  TEST_ASSERT_EQUAL_INT(0, speiz_log_next(&log_, &cursor, &entry));
+  TEST_ASSERT_EQUAL_INT(0, speiz_log_next(&log_, &cursor, &header));
   return count;
 }
 
 static uint32_t boots_of_all_chunks(uint32_t *boots) {
   speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-  speiz_log_entry_t entry;
+  speiz_chunk_header_t header;
   uint32_t count = 0;
-  while (speiz_log_next(&log_, &cursor, &entry) == 1) {
-    boots[count++] = entry.boot_id;
+  while (speiz_log_next(&log_, &cursor, &header) == 1) {
+    boots[count++] = header.boot_id;
   }
   return count;
 }
 
-static speiz_log_entry_t find_chunk(uint32_t number) {
+static speiz_log_cursor_t find_chunk(uint32_t number) {
   speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-  speiz_log_entry_t entry;
+  speiz_chunk_header_t header;
   do {
-    TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log_, &cursor, &entry));
-  } while (entry.header.first_time != number);
-  return entry;
+    TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log_, &cursor, &header));
+  } while (header.first_time != number);
+  return cursor;
 }
 
 static uint8_t *payload_on_flash(uint32_t number) {
-  speiz_log_entry_t entry = find_chunk(number);
-  return memory + entry.block * BLOCK_SIZE + entry.header.payload_off;
+  speiz_log_cursor_t cursor = find_chunk(number);
+  return memory + cursor.place.block * BLOCK_SIZE + cursor.last.payload_off;
 }
 
 static uint32_t chunks_in_block(uint32_t block) {
   speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-  speiz_log_entry_t entry;
+  speiz_chunk_header_t header;
   uint32_t count = 0;
-  while (speiz_log_next(&log_, &cursor, &entry) == 1) {
-    count += entry.block == block;
+  while (speiz_log_next(&log_, &cursor, &header) == 1) {
+    count += cursor.place.block == block;
   }
   return count;
 }
 
 static uint32_t chunks_in_oldest_blocks(uint32_t blocks) {
   speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-  speiz_log_entry_t entry = {.block = UINT32_MAX};
+  speiz_chunk_header_t header;
+  uint32_t block = UINT32_MAX;
   uint32_t count = 0;
-  for (;;) {
-    uint32_t block = entry.block;
-    if (speiz_log_next(&log_, &cursor, &entry) != 1 || (entry.block != block && blocks-- == 0)) {
-      return count;
+  while (speiz_log_next(&log_, &cursor, &header) == 1) {
+    if (cursor.place.block != block && blocks-- == 0) {
+      break;
     }
+    block = cursor.place.block;
     count++;
   }
+  return count;
 }
 
 static void test_new_chip_is_empty(void) {
@@ -188,7 +190,7 @@ static int append_at(uint64_t time) {
 static void test_every_time_comes_back_exactly(void) {
   const uint64_t times[] = {0, 1, 1000, INT64_MAX, (uint64_t)INT64_MAX + 1, UINT64_MAX};
   const uint32_t count = sizeof times / sizeof times[0];
-  speiz_log_entry_t entry;
+  speiz_chunk_header_t header;
 
   for (uint32_t block_start = 0; block_start < count; block_start++) {
     setUp();
@@ -199,11 +201,11 @@ static void test_every_time_comes_back_exactly(void) {
     }
 
     speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-    TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log_, &cursor, &entry));
-    TEST_ASSERT_EQUAL_HEX64(times[block_start], entry.header.first_time);
+    TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log_, &cursor, &header));
+    TEST_ASSERT_EQUAL_HEX64(times[block_start], header.first_time);
     for (uint32_t i = 0; i < count; i++) {
-      TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log_, &cursor, &entry));
-      TEST_ASSERT_EQUAL_HEX64(times[i], entry.header.first_time);
+      TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log_, &cursor, &header));
+      TEST_ASSERT_EQUAL_HEX64(times[i], header.first_time);
     }
     TEST_ASSERT_EQUAL_UINT32(1, ram.erase_calls);
   }
@@ -257,7 +259,7 @@ static void test_damaged_block_header_loses_only_that_block(void) {
   open_log();
   append_ok(1, 20);
   uint32_t count = read_all(numbers_before);
-  uint32_t damaged = find_chunk(numbers_before[count / 2]).block;
+  uint32_t damaged = find_chunk(numbers_before[count / 2]).place.block;
   uint32_t lost = chunks_in_block(damaged);
   TEST_ASSERT_GREATER_THAN_UINT32(0, lost);
 
@@ -361,7 +363,7 @@ static uint8_t first_byte_on_flash(uint32_t number) {
   uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + MAX_PAYLOAD];
   const speiz_block_header_t *block_header = &log_.ring.newest.block_header;
   speiz_chunk_header_t header = make_chunk(number, chunk);
-  header.restarts = (uint8_t)(log_.boot_id - block_header->boot_id);
+  header.boot_id = log_.boot_id;
   return *speiz_chunk_seal(chunk, &header, block_header);
 }
 
@@ -401,9 +403,9 @@ static void test_read_error_is_reported(void) {
   open_log();
   append_ok(1, 1);
   speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-  speiz_log_entry_t entry;
+  speiz_chunk_header_t header;
   ram.powered = false;
-  TEST_ASSERT_EQUAL_INT(-1, speiz_log_next(&log_, &cursor, &entry));
+  TEST_ASSERT_EQUAL_INT(-1, speiz_log_next(&log_, &cursor, &header));
   TEST_ASSERT_EQUAL_INT(-1, speiz_log_open(&log_, &flash, 0));
 }
 
@@ -415,18 +417,18 @@ static void test_reading_continues_after_a_read_error(void) {
 
   for (uint32_t failing = 0;; failing++) {
     speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-    speiz_log_entry_t entry;
+    speiz_chunk_header_t header;
     uint32_t count = 0;
     bool failed = false;
     int result;
 
     speiz_flash_ram_fail_read_after(&ram, failing);
-    while ((result = speiz_log_next(&log_, &cursor, &entry)) != 0) {
+    while ((result = speiz_log_next(&log_, &cursor, &header)) != 0) {
       if (result == -1) {
         failed = true;
         continue;
       }
-      TEST_ASSERT_EQUAL_UINT32(numbers_before[count], (uint32_t)entry.header.first_time);
+      TEST_ASSERT_EQUAL_UINT32(numbers_before[count], (uint32_t)header.first_time);
       count++;
     }
     TEST_ASSERT_EQUAL_UINT32(expected, count);
@@ -730,7 +732,7 @@ static void test_new_block_after_127_restarts(void) {
     setUp();
     open_log();
     append_ok(1, 1);
-    write_chunk(&(speiz_chunk_header_t){.payload_size = 4, .restarts = (uint8_t)restarts});
+    write_chunk(&(speiz_chunk_header_t){.payload_size = 4, .boot_id = 1 + restarts});
     open_log();
     TEST_ASSERT_EQUAL_UINT32(restarts + 2, log_.boot_id);
     append_ok(2, 1);
@@ -825,7 +827,7 @@ static void test_second_try_is_not_mistaken_for_a_chunk_of_the_boot_before(void)
 
 static void test_equal_chunks_of_one_boot_are_all_read(void) {
   const uint32_t chunks_in_ring = 24;
-  speiz_log_entry_t entry;
+  speiz_chunk_header_t header;
   uint32_t count = 0;
 
   open_log();
@@ -833,7 +835,7 @@ static void test_equal_chunks_of_one_boot_are_all_read(void) {
     append_ok(1, 1);
   }
   speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-  while (speiz_log_next(&log_, &cursor, &entry) == 1) {
+  while (speiz_log_next(&log_, &cursor, &header) == 1) {
     count++;
   }
   TEST_ASSERT_GREATER_THAN_UINT32(1, log_.ring.newest.block);
@@ -857,13 +859,13 @@ static void test_equal_chunks_around_a_broken_block_are_all_read(void) {
 
 static void test_only_the_same_chunk_counts_as_a_second_copy(void) {
   const speiz_chunk_header_t chunks[] = {
-      {.first_time = 5, .payload_size = 3, .series = 1},
-      {.first_time = 5, .payload_size = 3, .series = 2, .second_try = true},
-      {.first_time = 6, .payload_size = 3, .series = 2, .second_try = true},
-      {.first_time = 6, .payload_size = 4, .series = 2, .second_try = true},
-      {.first_time = 6, .payload_size = 4, .series = 2, .second_try = true, .restarts = 1},
-      {.first_time = 6, .payload_size = 4, .series = 2, .restarts = 1},
-      {.first_time = 6, .payload_size = 4, .series = 2, .second_try = true, .restarts = 1},
+      {.first_time = 5, .boot_id = 1, .payload_size = 3, .series = 1},
+      {.first_time = 5, .boot_id = 1, .payload_size = 3, .series = 2, .second_try = true},
+      {.first_time = 6, .boot_id = 1, .payload_size = 3, .series = 2, .second_try = true},
+      {.first_time = 6, .boot_id = 1, .payload_size = 4, .series = 2, .second_try = true},
+      {.first_time = 6, .boot_id = 2, .payload_size = 4, .series = 2, .second_try = true},
+      {.first_time = 6, .boot_id = 2, .payload_size = 4, .series = 2},
+      {.first_time = 6, .boot_id = 2, .payload_size = 4, .series = 2, .second_try = true},
   };
   uint32_t boots[MAX_CHUNKS];
 
@@ -907,10 +909,10 @@ static int remember_erase(void *ctx, uint32_t block) {
 
 static uint32_t read_numbers_and_blocks(uint32_t *numbers, uint32_t *blocks) {
   speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-  speiz_log_entry_t entry;
+  speiz_chunk_header_t header;
   uint32_t count = 0;
-  while (speiz_log_next(&log_, &cursor, &entry) == 1) {
-    blocks[count++] = entry.block;
+  while (speiz_log_next(&log_, &cursor, &header) == 1) {
+    blocks[count++] = cursor.place.block;
   }
   TEST_ASSERT_EQUAL_UINT32(count, read_all(numbers));
   return count;

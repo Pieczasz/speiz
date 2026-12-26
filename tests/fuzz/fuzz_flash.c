@@ -30,36 +30,33 @@ static int prog_only_erased_bytes(void *ctx, uint32_t block, uint32_t off, const
   return ram_prog(ctx, block, off, buf, len);
 }
 
-static void decode(const speiz_log_entry_t *entry) {
+static void decode(uint32_t block, const speiz_chunk_header_t *header) {
   uint8_t payload[BLOCK_SIZE];
   speiz_decoder_t decoder;
   uint64_t time;
   int32_t value;
   uint32_t samples = 0;
 
-  assert(flash.read(flash.ctx, entry->block, entry->header.payload_off, payload,
-                    entry->header.payload_size) == 0);
-  speiz_decoder_init(&decoder, payload, entry->header.payload_size, entry->header.first_time);
+  assert(flash.read(flash.ctx, block, header->payload_off, payload, header->payload_size) == 0);
+  speiz_decoder_init(&decoder, payload, header->payload_size, header->first_time);
   while (speiz_decoder_next(&decoder, &time, &value) == 1) {
     samples++;
   }
   assert(samples <= SPEIZ_CODEC_MAX_SAMPLES);
 }
 
-static speiz_log_entry_t read_all(void) {
+static speiz_chunk_header_t read_all(void) {
   speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-  speiz_log_entry_t entry;
-  speiz_log_entry_t last = {.block = UINT32_MAX};
+  speiz_chunk_header_t header;
   uint32_t chunks = 0;
   int found;
 
-  while ((found = speiz_log_next(&log_, &cursor, &entry)) == 1) {
+  while ((found = speiz_log_next(&log_, &cursor, &header)) == 1) {
     assert(++chunks < sizeof memory);
-    decode(&entry);
-    last = entry;
+    decode(cursor.place.block, &header);
   }
   assert(found == 0);
-  return last;
+  return cursor.last;
 }
 
 /* speiz never uses a number twice. If it still happens, only one of the blocks is read. */
@@ -79,8 +76,8 @@ static void append_and_find_it(void) {
   speiz_chunk_header_t header = {.first_time = FIRST_TIME, .payload_size = 1, .series = 7};
 
   if (speiz_log_append(&log_, &header, chunk) == 0 && !a_number_is_used_twice()) {
-    speiz_log_entry_t newest = read_all();
-    assert(newest.header.first_time == FIRST_TIME && newest.header.series == 7);
+    speiz_chunk_header_t newest = read_all();
+    assert(newest.first_time == FIRST_TIME && newest.series == 7);
   }
 }
 

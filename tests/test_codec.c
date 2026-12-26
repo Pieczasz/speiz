@@ -265,7 +265,7 @@ static void test_samples_survive_on_flash(void) {
   speiz_flash_ram_t ram;
   speiz_flash_t flash;
   speiz_log_t log;
-  speiz_log_entry_t entry;
+  speiz_chunk_header_t found;
 
   speiz_flash_ram_init(&ram, &flash, flash_memory, 512, 2, 4);
   TEST_ASSERT_EQUAL_INT(0, speiz_log_open(&log, &flash, 1));
@@ -279,10 +279,10 @@ static void test_samples_survive_on_flash(void) {
   TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log, &header, chunk));
 
   speiz_log_cursor_t cursor = speiz_log_begin(&log);
-  TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log, &cursor, &entry));
-  flash.read(flash.ctx, entry.block, entry.header.payload_off, payload, entry.header.payload_size);
-  encoder.first_time = entry.header.first_time;
-  check_reading_returns(samples, 16, entry.header.payload_size);
+  TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log, &cursor, &found));
+  flash.read(flash.ctx, cursor.place.block, found.payload_off, payload, found.payload_size);
+  encoder.first_time = found.first_time;
+  check_reading_returns(samples, 16, found.payload_size);
 }
 
 int main(void) {
