@@ -12,7 +12,7 @@
 #define MAX_TIME_BYTES 10u
 #define ERASED_PAYLOAD_SIZE 0x3FFFu
 
-/* 0, -1, 1, -2, 2 become 0, 1, 2, 3, 4, because the clock can be set back. */
+/* 0, -1, 1, -2, 2 become 0, 1, 2, 3, 4. A chunk can be older than the start time of its block. */
 static uint64_t zigzag(uint64_t change) { return (change << 1) ^ (0u - (change >> 63)); }
 static uint64_t unzigzag(uint64_t number) { return (number >> 1) ^ (0u - (number & 1u)); }
 
@@ -108,7 +108,7 @@ static int read_payload_crc(const speiz_flash_t *flash, uint32_t block,
 /* Moves `place` behind the chunk that starts there. Returns 1, 0 if it is not valid, or -1. */
 static int read_chunk(const speiz_flash_t *flash, speiz_place_t *place,
                       speiz_chunk_header_t *header) {
-  uint8_t bytes[PART_SIZE] = {0};
+  uint8_t bytes[PART_SIZE] = {0}; /* stays 0 behind the end of the block */
   const uint8_t *fields = bytes + CRC_SIZE;
 
   if (read_part(flash, place->block, place->off, flash->block_size, bytes) < 0) {
