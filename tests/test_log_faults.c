@@ -487,6 +487,31 @@ static void test_reading_continues_after_a_read_error(void) {
   }
 }
 
+static void test_reading_comes_to_an_end_even_if_every_tenth_read_fails(void) {
+  speiz_reader_t reader;
+  uint32_t errors = 0;
+  uint32_t count = 0;
+  int found;
+
+  open_log();
+  save_range(1, 20);
+  read_all(&before);
+
+  speiz_reader_init(&reader, &flash);
+  speiz_flash_ram_fail_read_after(&ram, 9);
+  while ((found = speiz_reader_next(&reader)) != 0) {
+    if (found == -1) {
+      speiz_flash_ram_fail_read_after(&ram, 9);
+      errors++;
+      TEST_ASSERT_LESS_THAN_UINT32(sizeof memory, errors);
+    } else {
+      TEST_ASSERT_EQUAL_UINT32(before.number[count], (uint32_t)reader.chunk.first_time);
+      count++;
+    }
+  }
+  TEST_ASSERT_EQUAL_UINT32(before.chunks, count);
+}
+
 static void test_one_read_error_during_append_does_not_stop_saving(void) {
   for (uint32_t block_count = 2; block_count <= BLOCK_COUNT; block_count++) {
     for (uint32_t filled = 1; filled <= 20; filled++) {
@@ -867,6 +892,7 @@ int main(void) {
   RUN_TEST(test_nothing_is_written_if_opening_failed);
   RUN_TEST(test_newest_block_stays_if_opening_has_missed_it);
   RUN_TEST(test_reading_continues_after_a_read_error);
+  RUN_TEST(test_reading_comes_to_an_end_even_if_every_tenth_read_fails);
   RUN_TEST(test_one_read_error_during_append_does_not_stop_saving);
 
   RUN_TEST(test_two_good_blocks_are_enough_to_keep_saving);
