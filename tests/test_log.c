@@ -484,9 +484,18 @@ static void test_read_error_is_reported(void) {
   TEST_ASSERT_EQUAL_INT(-1, speiz_log_open(&log_, &flash, 0));
 }
 
+static int report_an_error_in_block_0(void *ctx, uint32_t block, uint32_t off, const void *buf,
+                                      uint32_t len) {
+  int result = ram_prog(ctx, block, off, buf, len);
+  return block == 0 ? -1 : result;
+}
+
 static void test_reading_continues_after_a_read_error(void) {
   open_log();
-  append_ok(1, 12);
+  append_ok(1, 5);
+  ram_prog = flash.prog;
+  flash.prog = report_an_error_in_block_0;
+  append_ok(6, 7); /* chunk 6 is in block 0 and in block 1 */
   uint32_t expected = read_all(numbers_before);
   uint32_t errors = 0;
 
@@ -1000,12 +1009,6 @@ static void test_only_the_same_chunk_counts_as_a_second_copy(void) {
     write_chunk(&chunks[i]);
     TEST_ASSERT_EQUAL_UINT32(i < 6 ? 2 + i : 7, boots_of_all_chunks(boots));
   }
-}
-
-static int report_an_error_in_block_0(void *ctx, uint32_t block, uint32_t off, const void *buf,
-                                      uint32_t len) {
-  int result = ram_prog(ctx, block, off, buf, len);
-  return block == 0 ? -1 : result;
 }
 
 static void test_chunk_saved_twice_after_a_restart_is_read_once(void) {

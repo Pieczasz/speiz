@@ -184,6 +184,20 @@ static int next_block(const speiz_flash_t *flash, speiz_place_t *place) {
   return 1;
 }
 
+/* Like speiz_chunk_find, but goes on in the next block. */
+static int next_chunk(const speiz_flash_t *flash, speiz_place_t *place,
+                      speiz_chunk_header_t *header) {
+  int found;
+
+  while ((found = speiz_chunk_find(flash, place, header)) == 0) {
+    found = next_block(flash, place);
+    if (found != 1) {
+      return found;
+    }
+  }
+  return found;
+}
+
 static bool is_second_copy(const speiz_chunk_header_t *header, const speiz_chunk_header_t *last) {
   return header->second_try && header->series == last->series &&
          header->first_time == last->first_time && header->boot_id == last->boot_id &&
@@ -192,18 +206,14 @@ static bool is_second_copy(const speiz_chunk_header_t *header, const speiz_chunk
 
 int speiz_log_next(const speiz_log_t *log, speiz_log_cursor_t *cursor,
                    speiz_chunk_header_t *header) {
-  for (;;) {
-    int found = speiz_chunk_find(log->flash, &cursor->place, header);
-    if (found == 1) {
-      if (!is_second_copy(header, &cursor->last)) {
-        cursor->last = *header;
-        return 1;
-      }
-    } else if (found == 0) {
-      found = next_block(log->flash, &cursor->place);
-    }
-    if (found != 1) {
-      return found;
-    }
+  int found;
+
+  do {
+    found = next_chunk(log->flash, &cursor->place, header);
+  } while (found == 1 && is_second_copy(header, &cursor->last));
+
+  if (found == 1) {
+    cursor->last = *header;
   }
+  return found;
 }
