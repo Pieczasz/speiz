@@ -51,7 +51,7 @@ static int find_from(uint32_t off) {
 
 static void test_seal_writes_every_field_right_before_the_payload(void) {
   const uint8_t expected[HEADER_SIZE - 4] = {
-      0x21,       /* series */
+      0xA1,       /* series, and restarts follow */
       0xE5,       /* second try, restarts */
       0x81, 0x48, /* payload size: 1 * 128 + 72 */
       0xCE, 0x10, /* 5000 after the block, stored as 10000: 78 * 128 + 16 */
@@ -79,9 +79,10 @@ static void test_written_chunk_is_valid(void) {
   TEST_ASSERT_EQUAL_UINT32(OFFSET + HEADER_SIZE, found.payload_off);
 }
 
-static void check_header_size(uint64_t time_since_block, uint16_t payload_size, uint32_t expected) {
+static void check_header_size(uint64_t time_since_block, uint16_t payload_size, uint32_t restarts,
+                              uint32_t expected) {
   const speiz_chunk_header_t header = {.first_time = BLOCK_HEADER.first_time + time_since_block,
-                                       .boot_id = BLOCK_HEADER.boot_id,
+                                       .boot_id = BLOCK_HEADER.boot_id + restarts,
                                        .payload_size = payload_size};
   setUp();
   chunk = speiz_chunk_seal(payload, &header, &BLOCK_HEADER);
@@ -91,20 +92,22 @@ static void check_header_size(uint64_t time_since_block, uint16_t payload_size, 
   TEST_ASSERT_EQUAL_INT(1, find_from(OFFSET));
   TEST_ASSERT_EQUAL_HEX64(header.first_time, found.first_time);
   TEST_ASSERT_EQUAL_UINT16(payload_size, found.payload_size);
-  TEST_ASSERT_EQUAL_UINT32(BLOCK_HEADER.boot_id, found.boot_id);
+  TEST_ASSERT_EQUAL_UINT32(header.boot_id, found.boot_id);
   TEST_ASSERT_FALSE(found.second_try);
 }
 
 static void test_header_is_as_small_as_its_numbers_allow(void) {
-  check_header_size(0, 1, 8);
-  check_header_size(0, 127, 8);
-  check_header_size(0, 128, 9);
-  check_header_size(63, 1, 8);
-  check_header_size(64, 1, 9);
-  check_header_size((uint64_t)-64, 1, 8);
-  check_header_size((uint64_t)-65, 1, 9);
-  check_header_size(INT64_MAX, 128, SPEIZ_CHUNK_MAX_HEADER_SIZE);
-  check_header_size((uint64_t)INT64_MAX + 1, 128, SPEIZ_CHUNK_MAX_HEADER_SIZE);
+  check_header_size(0, 1, 0, 7);
+  check_header_size(0, 1, 1, 8);
+  check_header_size(0, 1, SPEIZ_CHUNK_MAX_RESTARTS, 8);
+  check_header_size(0, 127, 0, 7);
+  check_header_size(0, 128, 0, 8);
+  check_header_size(63, 1, 0, 7);
+  check_header_size(64, 1, 0, 8);
+  check_header_size((uint64_t)-64, 1, 0, 7);
+  check_header_size((uint64_t)-65, 1, 0, 8);
+  check_header_size(INT64_MAX, 128, 1, SPEIZ_CHUNK_MAX_HEADER_SIZE);
+  check_header_size((uint64_t)INT64_MAX + 1, 128, 1, SPEIZ_CHUNK_MAX_HEADER_SIZE);
 }
 
 static void test_chunk_only_counts_in_its_own_block(void) {
@@ -162,7 +165,7 @@ static void test_search_ends_behind_the_last_byte_that_is_not_erased(void) {
 
 static void test_chunk_is_found_behind_damage_anywhere(void) {
   const speiz_chunk_header_t header = {
-      .first_time = 1001, .boot_id = BLOCK_HEADER.boot_id, .payload_size = 32 - 8};
+      .first_time = 1001, .boot_id = BLOCK_HEADER.boot_id, .payload_size = 32 - 7};
   const uint32_t off = OFFSET + 64;
   chunk = speiz_chunk_seal(payload, &header, &BLOCK_HEADER);
   flash.prog(flash.ctx, 0, off, chunk, 32);

@@ -6,7 +6,7 @@
 
 #define SPEIZ_BLOCK_HEADER_SIZE 32u
 #define SPEIZ_FORMAT_MAJOR 0u
-#define SPEIZ_FORMAT_MINOR 2u
+#define SPEIZ_FORMAT_MINOR 3u
 
 typedef struct speiz_block_header {
   uint32_t block_seq;

@@ -88,7 +88,8 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
   const speiz_flash_t *flash = log->ring.flash;
   uint8_t *payload = chunk + SPEIZ_CHUNK_MAX_HEADER_SIZE;
 
-  if (!speiz_chunk_fits(flash, SPEIZ_CHUNK_MAX_HEADER_SIZE, header->payload_size,
+  if (header->series > SPEIZ_CHUNK_MAX_SERIES ||
+      !speiz_chunk_fits(flash, SPEIZ_CHUNK_MAX_HEADER_SIZE, header->payload_size,
                         flash->block_size - SPEIZ_BLOCK_HEADER_SIZE)) {
     return -1;
   }

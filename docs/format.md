@@ -1,7 +1,7 @@
 # The format on flash
 
 Everything that speiz writes, so that other programs can read a copy of the flash. This is format
-0.2. It can still change until version 1.0 of the library.
+0.3. It can still change until version 1.0 of the library.
 
 - Numbers with a fixed size are unsigned and have their lowest byte first.
 - A **varint** takes as many bytes as the number needs. Each byte holds 7 bits, the highest ones
@@ -19,7 +19,7 @@ samples follow, and the rest of the block is erased, which reads as `FF`.
 |---|---|---|
 | 0 | 4 | `SPEZ` |
 | 4 | 1 | Major version: 0 |
-| 5 | 1 | Minor version: 2 |
+| 5 | 1 | Minor version: 3 |
 | 6 | 1 | Flash settings: bits 0 to 4 are log2 of `block_size`, bits 5 to 7 are log2 of `prog_size` |
 | 7 | 1 | Reserved: 0 |
 | 8 | 4 | Block number, goes up with every new block |
@@ -44,10 +44,10 @@ Every chunk is filled up with `FF` to a multiple of `prog_size`.
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 4 | Checksum |
-| 4 | 1 | Series, 255 is reserved for the library |
-| 5 | 1 | Bits 0 to 6: restarts since the block was started, bit 7: second try |
-| 6 | 1 to 2 | Payload size, a varint |
-| 7 or 8 | 1 to 10 | Time of the first sample minus the start time of the block, a zigzag varint |
+| 4 | 1 | Bits 0 to 6: series, 127 is reserved for the library. Bit 7: the next field exists |
+| 5 | 0 to 1 | Bits 0 to 6: restarts since the block was started, bit 7: second try. Both are 0 if this byte does not exist |
+| behind it | 1 to 2 | Payload size, a varint |
+| behind it | 1 to 10 | Time of the first sample minus the start time of the block, a zigzag varint |
 | behind it | payload size | Payload |
 
 The checksum is `crc32c(crc32c(0, payload) ^ block_checksum, header)`, where `header` is everything

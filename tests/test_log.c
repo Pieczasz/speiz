@@ -181,6 +181,20 @@ static void test_chunk_sizes_that_cannot_be_stored_are_refused(void) {
   TEST_ASSERT_EQUAL_UINT32(erase_calls, ram.erase_calls);
 }
 
+static void test_series_that_cannot_be_stored_are_refused(void) {
+  uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + 4] = {0};
+  speiz_chunk_header_t header = {.payload_size = 1, .series = SPEIZ_CHUNK_MAX_SERIES};
+  open_log();
+  TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log_, &header, chunk));
+  speiz_log_cursor_t cursor = speiz_log_begin(&log_);
+  TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log_, &cursor, &header));
+  TEST_ASSERT_EQUAL_UINT8(SPEIZ_CHUNK_MAX_SERIES, header.series);
+
+  header.series = SPEIZ_CHUNK_MAX_SERIES + 1;
+  TEST_ASSERT_EQUAL_INT(-1, speiz_log_append(&log_, &header, chunk));
+  TEST_ASSERT_EQUAL_UINT32(1, ram.erase_calls);
+}
+
 static int append_at(uint64_t time) {
   uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + 4] = {0};
   speiz_chunk_header_t header = {.first_time = time, .payload_size = 1};
@@ -214,16 +228,16 @@ static void test_every_time_comes_back_exactly(void) {
 static void test_padding_on_flash_stays_erased(void) {
   new_chip(8);
   open_log();
-  uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + 1 + 7] = {0};
-  speiz_chunk_header_t header = {.payload_size = 1};
+  uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + 2 + 7] = {0};
+  speiz_chunk_header_t header = {.payload_size = 2};
   TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log_, &header, chunk));
   TEST_ASSERT_EQUAL_UINT32(SPEIZ_BLOCK_HEADER_SIZE + 16, log_.write_off);
-  TEST_ASSERT_EACH_EQUAL_HEX8(0xFF, payload_on_flash(0) + 1, 7);
+  TEST_ASSERT_EACH_EQUAL_HEX8(0xFF, payload_on_flash(0) + 2, 7);
 }
 
 static void test_chunks_fill_a_block_to_the_last_byte(void) {
-  uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + 24 + 3] = {0};
-  speiz_chunk_header_t header = {.payload_size = 24}; /* 32 bytes with the header */
+  uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + 25 + 3] = {0};
+  speiz_chunk_header_t header = {.payload_size = 25}; /* 32 bytes with the header */
 
   open_log();
   for (uint32_t i = 0; i < (BLOCK_SIZE - SPEIZ_BLOCK_HEADER_SIZE) / 32; i++) {
@@ -245,8 +259,8 @@ static void test_damaged_payload_loses_only_that_chunk(void) {
 static void test_damaged_chunk_header_loses_only_that_chunk(void) {
   open_log();
   append_ok(1, 5);
-  uint8_t *header = payload_on_flash(2) - 8;
-  for (uint32_t bit = 0; bit < 8 * 8; bit++) {
+  uint8_t *header = payload_on_flash(2) - 7;
+  for (uint32_t bit = 0; bit < 7 * 8; bit++) {
     header[bit / 8] ^= (uint8_t)(1u << (bit % 8));
     TEST_ASSERT_EQUAL_UINT32(4, read_all(numbers_after));
     TEST_ASSERT_EQUAL_UINT32(1, numbers_after[0]);
@@ -370,8 +384,8 @@ static uint8_t first_byte_on_flash(uint32_t number) {
 /* Only the last byte of the first chunk is missing, and the second one happens to start with it. So
  * the first chunk becomes valid after all, and it covers the start of the second one. */
 static void test_chunk_that_completes_the_one_before_it_is_not_lost(void) {
-  const uint32_t first = 48;
-  const uint8_t missing_byte = payload_byte(first, 24);
+  const uint32_t first = 25;
+  const uint8_t missing_byte = payload_byte(first, 25);
 
   for (uint16_t prog_size = 1; prog_size <= 32; prog_size *= 2) {
     new_chip(prog_size);
@@ -718,10 +732,10 @@ static void test_boots_are_counted_across_blocks(void) {
 }
 
 static void write_chunk(const speiz_chunk_header_t *header) {
-  uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + 4] = {0};
-  const uint8_t *start =
-      speiz_chunk_seal(chunk + SPEIZ_CHUNK_MAX_HEADER_SIZE, header, &log_.ring.newest.block_header);
-  uint32_t size = (uint32_t)(chunk + sizeof chunk - start);
+  uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + 4 + 3] = {0};
+  uint8_t *payload = chunk + SPEIZ_CHUNK_MAX_HEADER_SIZE;
+  const uint8_t *start = speiz_chunk_seal(payload, header, &log_.ring.newest.block_header);
+  uint32_t size = (uint32_t)(payload + 4 - start);
   TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, log_.ring.newest.block, log_.write_off, start,
                                       speiz_chunk_size_on_flash(&flash, size)));
   log_.write_off += speiz_chunk_size_on_flash(&flash, size);
@@ -1114,6 +1128,7 @@ int main(void) {
   RUN_TEST(test_full_ring_keeps_the_newest_chunks);
   RUN_TEST(test_every_chunk_is_one_flash_write);
   RUN_TEST(test_chunk_sizes_that_cannot_be_stored_are_refused);
+  RUN_TEST(test_series_that_cannot_be_stored_are_refused);
   RUN_TEST(test_every_time_comes_back_exactly);
   RUN_TEST(test_padding_on_flash_stays_erased);
   RUN_TEST(test_chunks_fill_a_block_to_the_last_byte);

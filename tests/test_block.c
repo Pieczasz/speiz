@@ -52,7 +52,7 @@ static void test_every_field_is_written_at_its_offset(void) {
 
   const uint8_t expected[28] = {
       'S',  'P',  'E',  'Z',                          /* magic */
-      0x00, 0x02,                                     /* major, minor */
+      0x00, 0x03,                                     /* major, minor */
       0x6C, 0x00,                                     /* 2^3 and 2^12 bytes, reserved */
       0x44, 0x33, 0x22, 0x11,                         /* block_seq, lowest byte first */
       0x88, 0x77, 0x66, 0x55,                         /* boot_id */
