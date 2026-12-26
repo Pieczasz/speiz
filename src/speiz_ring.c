@@ -84,13 +84,12 @@ int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t first_time
 
   if (flash->erase(flash->ctx, block) == 0 &&
       speiz_block_header_write(flash, block, &header) == 0) {
-    speiz_block_header_t written;
-    speiz_block_state_t state = speiz_block_header_read(flash, block, &written);
+    speiz_block_state_t state = speiz_block_header_read(flash, block, &header);
     if (state == SPEIZ_BLOCK_READ_ERROR) {
       return -1;
     }
-    if (state == SPEIZ_BLOCK_VALID && written.block_seq == header.block_seq) {
-      set_newest(ring, block, &written);
+    if (state == SPEIZ_BLOCK_VALID && header.block_seq == ring->next_seq) {
+      set_newest(ring, block, &header);
       return 0;
     }
   }
