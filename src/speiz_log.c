@@ -12,20 +12,21 @@ static void protect(speiz_ring_t *ring, uint32_t block) {
 }
 
 static int resume(speiz_log_t *log) {
-  speiz_ring_t *ring = &log->ring;
-  speiz_place_t place = ring->newest;
+  speiz_place_t *newest = &log->ring.newest;
+  uint32_t end = newest->off;
   speiz_chunk_header_t chunk;
   int found;
 
-  while ((found = speiz_chunk_find(ring->flash, &place, &chunk)) == 1) {
-    ring->newest.off = place.off;
-    protect(ring, place.block);
+  while ((found = speiz_chunk_find(log->ring.flash, newest, &chunk)) == 1) {
+    end = newest->off;
+    protect(&log->ring, newest->block);
     log->boot_id = chunk.boot_id + 1;
   }
-  if (log->boot_id - place.block_header.boot_id <= SPEIZ_CHUNK_MAX_RESTARTS &&
-      place.block_header.schema_hash == log->schema_hash) {
-    log->write_off = place.off;
+  if (log->boot_id - newest->block_header.boot_id <= SPEIZ_CHUNK_MAX_RESTARTS &&
+      newest->block_header.schema_hash == log->schema_hash) {
+    log->write_off = newest->off;
   }
+  newest->off = end;
   return found;
 }
 
