@@ -80,6 +80,16 @@ static uint32_t read_all(uint32_t *numbers) {
   return count;
 }
 
+static void append_in_a_new_block(uint32_t from, uint32_t count) {
+  log_.write_off = BLOCK_SIZE;
+  append_ok(from, count);
+}
+
+static void expect_chunks(const uint32_t *expected, uint32_t count) {
+  TEST_ASSERT_EQUAL_UINT32(count, read_all(numbers_after));
+  TEST_ASSERT_EQUAL_UINT32_ARRAY(expected, numbers_after, count);
+}
+
 static uint32_t boots_of_all_chunks(uint32_t *boots) {
   speiz_log_cursor_t cursor = speiz_log_begin(&log_);
   speiz_chunk_header_t header;
@@ -447,22 +457,20 @@ static void test_chunk_that_completes_the_one_before_it_is_not_lost(void) {
     uint32_t size = log_.write_off - SPEIZ_BLOCK_HEADER_SIZE;
     TEST_ASSERT_EQUAL_UINT32(speiz_chunk_size_on_flash(&flash, 33), size);
 
-    new_chip(prog_size);
-    open_log();
-    speiz_flash_ram_cut_power_after(&ram, 1 + (SPEIZ_BLOCK_HEADER_SIZE + 32) / prog_size);
+    speiz_flash_ram_cut_power_after(&ram, 32 / prog_size);
     TEST_ASSERT_EQUAL_INT(-1, append(first));
     speiz_flash_ram_power_on(&ram);
     open_log();
-    TEST_ASSERT_EQUAL_UINT32(0, read_all(numbers_after));
+    TEST_ASSERT_EQUAL_UINT32(1, read_all(numbers_after));
 
     uint32_t second = first + 1;
     while (first_byte_on_flash(second) != missing_byte || payload_size_of(second) > 20) {
       second++;
     }
     append_ok(second, 1);
-    TEST_ASSERT_EQUAL_UINT32(2, read_all(numbers_after));
-    TEST_ASSERT_EQUAL_UINT32(first, numbers_after[0]);
-    TEST_ASSERT_EQUAL_UINT32(second, numbers_after[1]);
+    TEST_ASSERT_EQUAL_UINT32(3, read_all(numbers_after));
+    TEST_ASSERT_EQUAL_UINT32(first, numbers_after[1]);
+    TEST_ASSERT_EQUAL_UINT32(second, numbers_after[2]);
   }
 }
 
@@ -571,58 +579,6 @@ static void test_two_good_blocks_are_enough_to_keep_saving(void) {
   }
 }
 
-static void cut_power_during_first_chunk_of_a_block(uint32_t number, uint32_t units) {
-  speiz_flash_ram_cut_power_after(&ram, 1 + SPEIZ_BLOCK_HEADER_SIZE / 4 + units);
-  TEST_ASSERT_EQUAL_INT(-1, append(number));
-  speiz_flash_ram_power_on(&ram);
-  open_log();
-}
-
-static void test_chunk_after_a_read_error_in_a_new_header_is_not_lost(void) {
-  const uint32_t large = 23;
-  const uint32_t small = 24;
-  uint32_t number = 1;
-  open_log();
-  do {
-    append_ok(number++, 1);
-  } while (BLOCK_SIZE - log_.write_off >= 68);
-
-  cut_power_during_first_chunk_of_a_block(large, 15);
-  for (uint32_t i = 0; i < 2; i++) {
-    speiz_flash_ram_cut_power_after(&ram, 15);
-    TEST_ASSERT_EQUAL_INT(-1, append(large));
-    speiz_flash_ram_power_on(&ram);
-    open_log();
-  }
-
-  speiz_flash_ram_fail_read_after(&ram, 1);
-  TEST_ASSERT_EQUAL_INT(-1, append(large));
-  append_ok(small, 1);
-  append_ok(large, 1);
-  uint32_t count = read_all(numbers_after);
-  TEST_ASSERT_EQUAL_UINT32(number + 1, count);
-  TEST_ASSERT_EQUAL_UINT32(small, numbers_after[count - 2]);
-  TEST_ASSERT_EQUAL_UINT32(large, numbers_after[count - 1]);
-}
-
-static void test_restart_between_two_broken_blocks_does_not_stop_saving(void) {
-  uint32_t number = 1;
-  open_log();
-  do {
-    append_ok(number++, 1);
-  } while (BLOCK_SIZE - log_.write_off >= 68);
-
-  speiz_flash_ram_break_blocks(&ram, 1u << 1 | 1u << 2,
-                               SPEIZ_FLASH_RAM_PROG_FAILS_BEHIND_THE_START);
-  const uint32_t block_start = 1 + SPEIZ_BLOCK_HEADER_SIZE / 4;
-  speiz_flash_ram_cut_power_after(&ram, 2 * block_start);
-  TEST_ASSERT_EQUAL_INT(-1, append(23));
-  speiz_flash_ram_power_on(&ram);
-  open_log();
-  TEST_ASSERT_EQUAL_UINT32(2, log_.newest.block);
-  append_ok(23, 20);
-}
-
 static void test_every_opening_allows_the_same_number_of_failed_blocks(void) {
   speiz_flash_ram_break_blocks(&ram, 0xF, SPEIZ_FLASH_RAM_PROG_FAILS);
   for (uint32_t i = 1; i <= 3; i++) {
@@ -665,7 +621,7 @@ static void test_broken_connection_does_not_erase_the_history(void) {
 
   speiz_flash_ram_break_blocks(&ram, 0xF, SPEIZ_FLASH_RAM_PROG_FAILS);
   TEST_ASSERT_EQUAL_INT(-1, append(21));
-  TEST_ASSERT_LESS_OR_EQUAL_UINT32(erase_calls + SPEIZ_LOG_MAX_FAILED_BLOCKS, ram.erase_calls);
+  TEST_ASSERT_EQUAL_UINT32(erase_calls + SPEIZ_LOG_MAX_FAILED_BLOCKS, ram.erase_calls);
   erase_calls = ram.erase_calls;
   for (uint32_t i = 0; i < 50; i++) {
     TEST_ASSERT_EQUAL_INT(-1, append(21));
@@ -752,6 +708,45 @@ static void test_one_read_error_during_append_does_not_stop_saving(void) {
       }
     }
   }
+}
+
+/* The next append finds the same two broken blocks again. */
+static void test_read_error_behind_two_broken_blocks_does_not_stop_saving(void) {
+  for (uint32_t i = 0; i < FAULT_COUNT; i++) {
+    for (uint32_t failing = 0;; failing++) {
+      speiz_flash_ram_init(&ram, &flash, memory, BLOCK_SIZE, MAX_BLOCK_COUNT, 4);
+      open_log();
+      append_ok(1, 1);
+      log_.write_off = BLOCK_SIZE;
+      speiz_flash_ram_break_blocks(&ram, 1u << 1 | 1u << 2, FAULTS[i]);
+
+      speiz_flash_ram_fail_read_after(&ram, failing);
+      int result = append(2);
+      if (ram.read_error_armed) {
+        break;
+      }
+      if (result != 0) {
+        append_ok(2, 1);
+      }
+      TEST_ASSERT_EQUAL_UINT32(2, numbers_after[read_all(numbers_after) - 1]);
+    }
+  }
+}
+
+/* The chunk cannot be written into block 1, and block 2 cannot be read. */
+static void test_failed_append_leaves_the_newest_block_alone(void) {
+  const uint32_t expected[] = {1, 2, 3, 4};
+
+  open_log();
+  append_ok(1, 3);
+  ram_prog = flash.prog;
+  flash.prog = expect_erased_place_for_chunks;
+  log_.write_off = BLOCK_SIZE;
+  speiz_flash_ram_break_blocks(&ram, 1u << 1, SPEIZ_FLASH_RAM_PROG_FAILS_BEHIND_THE_START);
+  speiz_flash_ram_fail_read_after(&ram, 2);
+  TEST_ASSERT_EQUAL_INT(-1, append(4));
+  append_ok(4, 1);
+  expect_chunks(expected, 4);
 }
 
 static void test_separate_failures_do_not_add_up(void) {
@@ -879,6 +874,22 @@ static void start_a_block_without_a_chunk(void) {
   speiz_flash_ram_power_on(&ram);
 }
 
+static void test_block_without_a_chunk_is_not_the_newest(void) {
+  const uint32_t expected[] = {1, 2, 3, 4};
+
+  open_log();
+  append_ok(1, 2);
+  start_a_block_without_a_chunk();
+  open_log();
+  TEST_ASSERT_EQUAL_UINT32(0, log_.newest.block);
+  append_ok(3, 1);
+  TEST_ASSERT_EQUAL_UINT32(0, log_.newest.block);
+  append_in_a_new_block(4, 1);
+  TEST_ASSERT_EQUAL_UINT32(1, log_.newest.block);
+  TEST_ASSERT_EQUAL_UINT32(3, log_.newest.block_header.block_seq);
+  expect_chunks(expected, 4);
+}
+
 static const uint32_t MANY_READS = 10000;
 
 static void start_counting_reads(void) { speiz_flash_ram_fail_read_after(&ram, MANY_READS); }
@@ -890,7 +901,7 @@ static uint32_t reads_to_open(void) {
   return counted_reads();
 }
 
-static void expect_every_read_error_is_reported(uint32_t protected_block, uint32_t max_reads) {
+static void expect_every_read_error_is_reported(uint32_t newest_block, uint32_t max_reads) {
   uint32_t reads = reads_to_open();
   TEST_ASSERT_LESS_OR_EQUAL_UINT32(max_reads, reads);
   for (uint32_t failing = 0; failing < reads; failing++) {
@@ -898,7 +909,7 @@ static void expect_every_read_error_is_reported(uint32_t protected_block, uint32
     TEST_ASSERT_EQUAL_INT(-1, speiz_log_open(&log_, &flash, 0));
   }
   open_log();
-  TEST_ASSERT_EQUAL_UINT32(protected_block, log_.protected_block);
+  TEST_ASSERT_EQUAL_UINT32(newest_block, log_.newest.block);
 }
 
 static void test_opening_reads_little_and_reports_every_read_error(void) {
@@ -1011,26 +1022,6 @@ static void test_chunk_saved_twice_after_a_restart_is_read_once(void) {
   TEST_ASSERT_EQUAL_UINT32(2, boots[1]);
 }
 
-static int report_an_error_for_chunks_in_block_0(void *ctx, uint32_t block, uint32_t off,
-                                                 const void *buf, uint32_t len) {
-  int result = ram_prog(ctx, block, off, buf, len);
-  return block == 0 && off >= SPEIZ_BLOCK_HEADER_SIZE ? -1 : result;
-}
-
-/* Block 0 holds a readable copy, too, but its write was reported as failed. */
-static void test_opening_protects_the_newest_copy_of_a_chunk(void) {
-  open_log();
-  ram_prog = flash.prog;
-  flash.prog = report_an_error_for_chunks_in_block_0;
-  append_ok(1, 1);
-  flash.prog = ram_prog;
-
-  start_a_block_without_a_chunk();
-  open_log();
-  TEST_ASSERT_EQUAL_UINT32(2, log_.newest.block);
-  TEST_ASSERT_EQUAL_UINT32(1, log_.protected_block);
-}
-
 static int (*ram_erase)(void *ctx, uint32_t block);
 static uint32_t block_being_erased;
 
@@ -1105,11 +1096,6 @@ static int erase_only_the_start(void *ctx, uint32_t block) {
   return 0;
 }
 
-static void append_in_a_new_block(uint32_t from, uint32_t count) {
-  log_.write_off = BLOCK_SIZE;
-  append_ok(from, count);
-}
-
 static void test_chunks_left_behind_by_a_bad_erase_are_never_read(void) {
   const uint32_t same_sizes_again = MAX_PAYLOAD;
   const uint32_t expected[] = {4, 5, 6, 1 + same_sizes_again, 2 + same_sizes_again};
@@ -1127,11 +1113,6 @@ static void test_chunks_left_behind_by_a_bad_erase_are_never_read(void) {
   TEST_ASSERT_EQUAL_UINT32(0, log_.newest.block);
   TEST_ASSERT_EQUAL_UINT32(5, read_all(numbers_after));
   TEST_ASSERT_EQUAL_UINT32_ARRAY(expected, numbers_after, 5);
-}
-
-static void expect_chunks(const uint32_t *expected, uint32_t count) {
-  TEST_ASSERT_EQUAL_UINT32(count, read_all(numbers_after));
-  TEST_ASSERT_EQUAL_UINT32_ARRAY(expected, numbers_after, count);
 }
 
 static void test_block_that_cannot_be_erased_keeps_its_chunks(void) {
@@ -1281,14 +1262,14 @@ int main(void) {
   RUN_TEST(test_read_error_is_reported);
   RUN_TEST(test_reading_continues_after_a_read_error);
   RUN_TEST(test_two_good_blocks_are_enough_to_keep_saving);
-  RUN_TEST(test_chunk_after_a_read_error_in_a_new_header_is_not_lost);
-  RUN_TEST(test_restart_between_two_broken_blocks_does_not_stop_saving);
   RUN_TEST(test_every_opening_allows_the_same_number_of_failed_blocks);
   RUN_TEST(test_write_protected_flash_is_noticed);
   RUN_TEST(test_broken_connection_does_not_erase_the_history);
   RUN_TEST(test_failing_writes_never_erase_the_newest_block);
   RUN_TEST(test_failing_chunk_writes_keep_the_history);
   RUN_TEST(test_one_read_error_during_append_does_not_stop_saving);
+  RUN_TEST(test_read_error_behind_two_broken_blocks_does_not_stop_saving);
+  RUN_TEST(test_failed_append_leaves_the_newest_block_alone);
   RUN_TEST(test_separate_failures_do_not_add_up);
   RUN_TEST(test_restarting_continues_the_same_block);
   RUN_TEST(test_restarting_costs_no_history);
@@ -1297,6 +1278,7 @@ int main(void) {
   RUN_TEST(test_block_of_another_series_list_is_not_continued);
   RUN_TEST(test_block_is_continued_behind_anything_unexpected);
   RUN_TEST(test_boots_after_a_damaged_chunk_still_count);
+  RUN_TEST(test_block_without_a_chunk_is_not_the_newest);
   RUN_TEST(test_opening_reads_little_and_reports_every_read_error);
   RUN_TEST(test_reading_the_whole_ring_needs_few_reads);
   RUN_TEST(test_equal_chunks_of_different_boots_are_both_read);
@@ -1305,7 +1287,6 @@ int main(void) {
   RUN_TEST(test_equal_chunks_around_a_broken_block_are_all_read);
   RUN_TEST(test_only_the_same_chunk_counts_as_a_second_copy);
   RUN_TEST(test_chunk_saved_twice_after_a_restart_is_read_once);
-  RUN_TEST(test_opening_protects_the_newest_copy_of_a_chunk);
   RUN_TEST(test_many_torn_writes_in_a_row_lose_no_saved_chunk);
   RUN_TEST(test_chunks_left_behind_by_a_bad_erase_are_never_read);
   RUN_TEST(test_block_that_cannot_be_erased_keeps_its_chunks);

@@ -4,20 +4,18 @@
 
 #include "speiz_chunk.h"
 
-/* Two broken blocks can fail three times in a row after a restart. */
+/* After this many failed blocks for one chunk, nothing is written until the next start. */
 #define SPEIZ_LOG_MAX_FAILED_BLOCKS 4u
 
 typedef struct speiz_log {
-  speiz_place_t newest; /* the newest block, and where its last valid chunk ends */
+  speiz_place_t newest; /* behind the newest chunk, its block is never erased */
   const speiz_flash_t *flash;
-  uint32_t protected_block; /* holds the newest data, never erased */
-  uint32_t tried_block;     /* the next block to erase comes after it */
+  uint32_t write_off; /* where the next chunk goes, the block size if it needs a new block */
   uint32_t next_seq;
   uint32_t boot_id;
   uint32_t schema_hash;
-  uint32_t write_off; /* the block size if a new block is needed */
-  uint8_t failed_blocks;
   bool write_failed; /* the current chunk may be readable already */
+  bool gave_up;      /* after too many failed blocks, until the next start */
 } speiz_log_t;
 
 typedef struct speiz_log_cursor {
@@ -25,8 +23,8 @@ typedef struct speiz_log_cursor {
   speiz_chunk_header_t last;
 } speiz_log_cursor_t;
 
-/* Continues behind everything in the newest block. Returns 0, or -1 if the flash settings or the
- * format version are wrong or reading fails. */
+/* Continues behind the newest chunk. Returns 0, or -1 if the flash settings or the format version
+ * are wrong or reading fails. */
 int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema_hash);
 
 /* `chunk` is SPEIZ_CHUNK_MAX_HEADER_SIZE free bytes, the payload, then prog_size - 1 free bytes.
