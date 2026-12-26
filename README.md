@@ -64,6 +64,7 @@ sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi          # Debian, Ub
 | `tests/test_*.c` | One Unity test program per file; `make test` finds them by name |
 | `tests/unity/` | Unity 2.7.0, vendored (MIT) |
 | `tools/` | Scripts for development |
+| [`docs/how-it-works.md`](docs/how-it-works.md) | **Start here to read the code:** the order of the files, and why it works this way |
 | [`docs/format.md`](docs/format.md) | Everything that speiz writes to flash, for programs that read it themselves |
 | `docs/ideas/` | Ways to make speiz faster later |
 | `examples/` | Still empty |
