@@ -21,6 +21,7 @@ Good to know before you plan around it:
 - It works from C, C++ and Rust. Compile the `.c` files as C. C++ includes `speiz.h`, and Rust
   declares the functions as in `tests/rust/use_speiz.rs`.
 - Values are 32-bit integers. Store 21.57 °C as 2157.
+- There is room for 127 series, numbered from 0 to 126.
 - The size of a flash block must be a power of two. Once there is data on the flash, keep all flash
   settings and the start address. speiz refuses to open flash that was written with another
   `block_size` or `prog_size`, but it cannot notice the rest.
