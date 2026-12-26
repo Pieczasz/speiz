@@ -153,9 +153,9 @@ return 0 if it worked and -1 if not.
    from its end to its start, because its size depends on the numbers in it. It starts with a
    checksum over both.
 2. The chunk is written and then searched for, like a reader would do it (`save_chunk`). It counts
-   as saved if it is found, whatever `prog` returned. The search starts behind the last valid chunk,
-   because the new bytes can complete a half written chunk in front of them, and then a reader
-   misses the new one.
+   as saved if exactly this chunk is found, whatever `prog` returned. The search starts behind the
+   last valid chunk, because the new bytes can complete a half written chunk in front of them, and
+   then a reader misses the new one.
 3. If it does not fit in the block, or is not found, the next block is erased and gets a header
    (`start_block`). Then the chunk is tried again there. That block is usually the oldest one.
 
@@ -167,7 +167,8 @@ restarts, a new block is started instead.
 **Data is read** (`speiz_reader_next`). The blocks are read in the order of their numbers, and in
 each block one chunk after the other. Damaged places are skipped. Chunks can be saved in between,
 but read the payload of a chunk before that, because its block may be erased. After a read error
-the next call tries the same place again.
+the next call tries the same place again. Start a new reader after every `speiz_log_open`, because
+it can use the numbers of failed blocks again.
 
 The log remembers two blocks, `current` and `newest_block`, and two places in `current`. Usually the
 blocks are the same, and the places too:
