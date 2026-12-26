@@ -26,6 +26,9 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build and run the tests with ASan and UBSan
         run: make test CC=${{ matrix.cc }}
+      - name: Look for reads of uninitialised memory
+        if: matrix.cc == 'clang'
+        run: make test CC=clang SAN=-fsanitize=memory BUILD=build/msan
       - name: Check that the library uses no heap and no stdio
         run: make check-symbols CC=${{ matrix.cc }}
       - name: Check that a C++ program can use the library
