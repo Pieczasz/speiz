@@ -9,16 +9,6 @@ static bool is_usable(const speiz_flash_t *flash) {
          flash->prog_size <= SPEIZ_BLOCK_HEADER_SIZE;
 }
 
-static speiz_block_state_t read_header(const speiz_flash_t *flash, uint32_t block,
-                                       speiz_block_header_t *header) {
-  uint8_t bytes[SPEIZ_BLOCK_HEADER_SIZE];
-
-  if (flash->read(flash->ctx, block, 0, bytes, sizeof bytes) != 0) {
-    return SPEIZ_BLOCK_READ_ERROR;
-  }
-  return speiz_block_header_decode(flash, bytes, header);
-}
-
 static uint32_t block_after(const speiz_flash_t *flash, uint32_t block) {
   return block + 1 < flash->block_count ? block + 1 : 0;
 }
@@ -44,7 +34,7 @@ int speiz_ring_scan(speiz_ring_t *ring, const speiz_flash_t *flash) {
 
   for (uint32_t block = 0; block < flash->block_count; block++) {
     speiz_block_header_t header;
-    speiz_block_state_t state = read_header(flash, block, &header);
+    speiz_block_state_t state = speiz_block_header_read(flash, block, &header);
 
     if (state == SPEIZ_BLOCK_READ_ERROR || state == SPEIZ_BLOCK_OTHER_SETTINGS) {
       return -1;
@@ -68,7 +58,7 @@ static int find_block_to_erase(const speiz_ring_t *ring, uint32_t *block) {
     }
 
     speiz_block_header_t header;
-    speiz_block_state_t state = read_header(ring->flash, *block, &header);
+    speiz_block_state_t state = speiz_block_header_read(ring->flash, *block, &header);
     if (state == SPEIZ_BLOCK_READ_ERROR) {
       return -1;
     }
@@ -91,13 +81,11 @@ int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t first_time
                                  .boot_id = boot_id,
                                  .first_time = first_time,
                                  .schema_hash = schema_hash};
-  uint8_t bytes[SPEIZ_BLOCK_HEADER_SIZE];
-  speiz_block_header_encode(flash, &header, bytes);
 
   if (flash->erase(flash->ctx, block) == 0 &&
-      flash->prog(flash->ctx, block, 0, bytes, sizeof bytes) == 0) {
+      speiz_block_header_write(flash, block, &header) == 0) {
     speiz_block_header_t written;
-    speiz_block_state_t state = read_header(flash, block, &written);
+    speiz_block_state_t state = speiz_block_header_read(flash, block, &written);
     if (state == SPEIZ_BLOCK_READ_ERROR) {
       return -1;
     }
@@ -124,7 +112,7 @@ int speiz_ring_next_block(const speiz_ring_t *ring, speiz_place_t *place) {
   for (uint32_t i = 0; i < flash->block_count && closest > 1; i++) {
     speiz_block_header_t header;
     block = block_after(flash, block);
-    speiz_block_state_t state = read_header(flash, block, &header);
+    speiz_block_state_t state = speiz_block_header_read(flash, block, &header);
     if (state == SPEIZ_BLOCK_READ_ERROR) {
       return -1;
     }

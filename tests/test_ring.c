@@ -22,17 +22,13 @@ void tearDown(void) {}
 
 static void write_header(uint32_t block, uint32_t seq, uint32_t boot_id) {
   speiz_block_header_t header = {.block_seq = seq, .boot_id = boot_id};
-  uint8_t bytes[SPEIZ_BLOCK_HEADER_SIZE];
-  speiz_block_header_encode(&flash, &header, bytes);
-  TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, block, 0, bytes, sizeof bytes));
+  TEST_ASSERT_EQUAL_INT(0, speiz_block_header_write(&flash, block, &header));
 }
 
 static void write_torn_header(uint32_t block, uint32_t seq, uint32_t units) {
   speiz_block_header_t header = {.block_seq = seq};
-  uint8_t bytes[SPEIZ_BLOCK_HEADER_SIZE];
-  speiz_block_header_encode(&flash, &header, bytes);
   speiz_flash_ram_cut_power_after(&ram, units);
-  TEST_ASSERT_EQUAL_INT(-1, flash.prog(flash.ctx, block, 0, bytes, sizeof bytes));
+  TEST_ASSERT_EQUAL_INT(-1, speiz_block_header_write(&flash, block, &header));
   speiz_flash_ram_power_on(&ram);
 }
 
@@ -40,8 +36,7 @@ static uint32_t used_blocks(void) {
   uint32_t used = 0;
   for (uint32_t block = 0; block < BLOCK_COUNT; block++) {
     speiz_block_header_t header;
-    used += speiz_block_header_decode(&flash, memory + block * BLOCK_SIZE, &header) ==
-            SPEIZ_BLOCK_VALID;
+    used += speiz_block_header_read(&flash, block, &header) == SPEIZ_BLOCK_VALID;
   }
   return used;
 }
@@ -200,7 +195,7 @@ static void test_first_advance_starts_at_block_0(void) {
   expect_ring(1, 0, 0, 1);
 
   speiz_block_header_t header;
-  TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_VALID, speiz_block_header_decode(&flash, memory, &header));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_VALID, speiz_block_header_read(&flash, 0, &header));
   TEST_ASSERT_EQUAL_UINT32(7, header.boot_id);
   TEST_ASSERT_EQUAL_HEX64(0x1122334455ull, header.first_time);
   TEST_ASSERT_EQUAL_HEX32(0xCAFE, header.schema_hash);
@@ -280,9 +275,8 @@ static void test_protected_block_is_never_erased(void) {
       TEST_ASSERT_EQUAL_INT(0, speiz_ring_advance(&ring, 1, 0, 0));
     }
     speiz_block_header_t header;
-    TEST_ASSERT_EQUAL_INT(
-        SPEIZ_BLOCK_VALID,
-        speiz_block_header_decode(&flash, memory + protected_block * BLOCK_SIZE, &header));
+    TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_VALID,
+                          speiz_block_header_read(&flash, protected_block, &header));
     TEST_ASSERT_EQUAL_UINT32(1 + protected_block, header.block_seq);
   }
 }

@@ -86,9 +86,11 @@ static void append_and_find_it(void) {
 
 /* Uses the bytes that are there as the fields of a valid header. */
 static void make_header_valid(uint32_t block) {
+  uint8_t *start = memory + block * BLOCK_SIZE;
   speiz_block_header_t header;
-  memcpy(&header, memory + block * BLOCK_SIZE, sizeof header);
-  speiz_block_header_encode(&flash, &header, memory + block * BLOCK_SIZE);
+  memcpy(&header, start, sizeof header);
+  memset(start, 0xFF, SPEIZ_BLOCK_HEADER_SIZE);
+  assert(speiz_block_header_write(&flash, block, &header) == 0);
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
