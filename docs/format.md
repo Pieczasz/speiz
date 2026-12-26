@@ -1,7 +1,8 @@
 # The format on flash
 
-Everything that speiz writes, so that other programs can read a copy of the flash. This is format
-0.3. It can still change until version 1.0 of the library.
+Everything that speiz writes, so that other programs can read a copy of the flash. This is version
+1 of the format. Until version 1.0 of the library it can change at any time, and then older data
+cannot be read anymore.
 
 - Numbers with a fixed size are unsigned and have their lowest byte first.
 - A **varint** takes as many bytes as the number needs. Each byte holds 7 bits, the highest ones
@@ -18,19 +19,18 @@ samples follow, and the rest of the block is erased, which reads as `FF`.
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 4 | `SPEZ` |
-| 4 | 1 | Major version: 0 |
-| 5 | 1 | Minor version: 3 |
-| 6 | 1 | Flash settings: bits 0 to 4 are log2 of `block_size`, bits 5 to 7 are log2 of `prog_size` |
-| 7 | 1 | Reserved: 0 |
+| 4 | 1 | Format version: 1 |
+| 5 | 1 | Flash settings: bits 0 to 4 are log2 of `block_size`, bits 5 to 7 are log2 of `prog_size` |
+| 6 | 2 | Reserved: 0 |
 | 8 | 4 | Block number, goes up with every new block |
 | 12 | 4 | Boot number, goes up when the device restarts |
 | 16 | 8 | Start time, the times of the chunks are relative to it |
 | 24 | 4 | Schema hash, the application's number for its list of series |
 | 28 | 4 | Checksum of bytes 0 to 27 |
 
-Without a correct checksum there is nothing to read in the block. speiz neither reads nor erases
-blocks with another major version. It refuses to open flash with other settings, but it only notices
-them if a block with a correct header starts at the same address with both settings.
+Without a correct checksum there is nothing to read in the block. speiz refuses to open flash with
+another format version or other settings, and erases nothing. It only notices other settings if a
+block with a correct header starts at the same address with both.
 
 Read the blocks in the order of their numbers, not in their order on the chip. The numbers start
 again at 0 after 2^32 - 1, so a block is newer than another one if its number is less than 2^31

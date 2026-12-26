@@ -5,8 +5,7 @@
 #include "speiz.h"
 
 #define SPEIZ_BLOCK_HEADER_SIZE 32u
-#define SPEIZ_FORMAT_MAJOR 0u
-#define SPEIZ_FORMAT_MINOR 3u
+#define SPEIZ_FORMAT_VERSION 1u
 
 typedef struct speiz_block_header {
   uint32_t block_seq;
@@ -18,9 +17,8 @@ typedef struct speiz_block_header {
 
 typedef enum speiz_block_state {
   SPEIZ_BLOCK_VALID,
-  SPEIZ_BLOCK_NONE, /* erased or damaged */
-  SPEIZ_BLOCK_UNSUPPORTED,
-  SPEIZ_BLOCK_OTHER_SETTINGS,
+  SPEIZ_BLOCK_NONE,         /* erased or damaged */
+  SPEIZ_BLOCK_OTHER_FORMAT, /* another format version or other flash settings */
   SPEIZ_BLOCK_READ_ERROR,
 } speiz_block_state_t;
 

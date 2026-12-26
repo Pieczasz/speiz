@@ -16,7 +16,8 @@ typedef struct speiz_ring {
   uint32_t next_seq;
 } speiz_ring_t;
 
-/* Finds the newest block. Returns 0, or -1 if the settings are wrong or reading fails. */
+/* Finds the newest block. Returns 0, or -1 if the settings or the format version are wrong or
+ * reading fails. */
 int speiz_ring_scan(speiz_ring_t *ring, const speiz_flash_t *flash);
 
 /* Starts a new block, in place of the oldest one if the ring is full. Returns 0,

@@ -41,7 +41,7 @@ int speiz_ring_scan(speiz_ring_t *ring, const speiz_flash_t *flash) {
     speiz_block_header_t header;
     speiz_block_state_t state = speiz_block_header_read(flash, block, &header);
 
-    if (state == SPEIZ_BLOCK_READ_ERROR || state == SPEIZ_BLOCK_OTHER_SETTINGS) {
+    if (state == SPEIZ_BLOCK_READ_ERROR || state == SPEIZ_BLOCK_OTHER_FORMAT) {
       return -1;
     }
     if (state == SPEIZ_BLOCK_VALID &&
@@ -53,39 +53,25 @@ int speiz_ring_scan(speiz_ring_t *ring, const speiz_flash_t *flash) {
   return 0;
 }
 
-/* Blocks of another format version are kept, so that going back to that firmware still works. */
-static int find_block_to_erase(const speiz_ring_t *ring, uint32_t *block) {
-  *block = ring->tried_block;
-  for (uint32_t i = 0; i < ring->flash->block_count; i++) {
-    *block = block_after(ring->flash, *block);
-    if (*block == ring->protected_block) {
-      continue;
-    }
-
-    speiz_block_header_t header;
-    speiz_block_state_t state = speiz_block_header_read(ring->flash, *block, &header);
-    if (state == SPEIZ_BLOCK_READ_ERROR) {
-      return -1;
-    }
-    if (state == SPEIZ_BLOCK_VALID || state == SPEIZ_BLOCK_NONE) {
-      return 0;
-    }
-  }
-  return -1;
+static uint32_t block_to_erase(const speiz_ring_t *ring) {
+  uint32_t block = block_after(ring->flash, ring->tried_block);
+  return block != ring->protected_block ? block : block_after(ring->flash, block);
 }
 
 int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t first_time,
                        uint32_t schema_hash) {
-  uint32_t block;
-  if (find_block_to_erase(ring, &block) != 0) {
+  const speiz_flash_t *flash = ring->flash;
+  uint32_t block = block_to_erase(ring);
+  speiz_block_header_t header;
+
+  /* Nothing may be erased while the flash cannot be reached. */
+  if (speiz_block_header_read(flash, block, &header) == SPEIZ_BLOCK_READ_ERROR) {
     return -1;
   }
-
-  const speiz_flash_t *flash = ring->flash;
-  speiz_block_header_t header = {.block_seq = ring->next_seq,
-                                 .boot_id = boot_id,
-                                 .first_time = first_time,
-                                 .schema_hash = schema_hash};
+  header = (speiz_block_header_t){.block_seq = ring->next_seq,
+                                  .boot_id = boot_id,
+                                  .first_time = first_time,
+                                  .schema_hash = schema_hash};
 
   if (flash->erase(flash->ctx, block) == 0 &&
       speiz_block_header_write(flash, block, &header) == 0) {

@@ -31,4 +31,4 @@ passed, with full coverage.
 | Read through a 32-bit window, on top of the patch | about 9% less decoding | 8 bytes more RAM, harder to read |
 | CRC with a 1 KB table | 31% faster CRC, but reading only 1.3% faster | 948 bytes of code |
 
-After each change, `test_format_stays_the_same` must still pass, or old data can no longer be read.
+After each change, `test_format_stays_the_same` must still pass.

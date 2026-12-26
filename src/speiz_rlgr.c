@@ -16,7 +16,7 @@ enum {
   NUMBER_START_BITS = 5,
 };
 
-/* Data on flash depends on these steps, so they can never change. */
+/* Part of the format on flash. */
 enum {
   LEVEL_NO_ONES = -2,
   LEVEL_ZERO = 3,

@@ -72,7 +72,7 @@ chunk after the other.
 | Erasing fails and leaves old chunks behind | The checksum of a chunk includes the one of its block, so they do not count |
 | Writing a chunk fails, but it is readable | The second try is marked (`second_try`), and the reader skips the copy |
 | The connection to the flash breaks | After 4 failed blocks nothing is written until the next start, so the history is not erased block by block |
-| A firmware update uses the wrong flash settings | They are stored in every block header, and speiz refuses to open |
+| A firmware update uses other flash settings or another format | Both are in every block header, and speiz refuses to open |
 | The clock is set back | The block and boot numbers give the order, not the time |
 
 ## What it does not promise

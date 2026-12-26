@@ -25,6 +25,8 @@ Good to know before you plan around it:
 - The size of a flash block must be a power of two. Once there is data on the flash, keep all flash
   settings and the start address. speiz refuses to open flash that was written with another
   `block_size` or `prog_size`, but it cannot notice the rest.
+- Until version 1.0 the format on flash can change at any time. Then speiz refuses to open older data,
+  and the flash has to be erased.
 - The checksums catch accidents, not tampering. Anyone who can reach the flash can read and change
   the data.
 

@@ -52,8 +52,7 @@ static void test_every_field_is_written_at_its_offset(void) {
 
   const uint8_t expected[28] = {
       'S',  'P',  'E',  'Z',                          /* magic */
-      0x00, 0x03,                                     /* major, minor */
-      0x6C, 0x00,                                     /* 2^3 and 2^12 bytes, reserved */
+      0x01, 0x6C, 0x00, 0x00,                         /* version, 2^3 and 2^12 bytes, reserved */
       0x44, 0x33, 0x22, 0x11,                         /* block_seq, lowest byte first */
       0x88, 0x77, 0x66, 0x55,                         /* boot_id */
       0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01, /* first_time */
@@ -112,18 +111,11 @@ static void test_read_rejects_other_data_with_a_correct_checksum(void) {
   }
 }
 
-static void test_read_reports_another_major_version(void) {
+static void test_read_reports_another_version(void) {
   write_example();
-  bytes[4] = SPEIZ_FORMAT_MAJOR + 1;
+  bytes[4] = SPEIZ_FORMAT_VERSION + 1;
   put_le32(bytes + 28, speiz_crc32c(0, bytes, 28));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_UNSUPPORTED, read_state());
-}
-
-static void test_read_accepts_another_minor_version(void) {
-  write_example();
-  bytes[5] = SPEIZ_FORMAT_MINOR + 1;
-  put_le32(bytes + 28, speiz_crc32c(0, bytes, 28));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_VALID, read_state());
+  TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_OTHER_FORMAT, read_state());
 }
 
 static void test_read_notices_every_other_size(void) {
@@ -138,7 +130,7 @@ static void test_read_notices_every_other_size(void) {
       other.prog_size = prog_size;
       speiz_block_state_t state = speiz_block_header_read(&other, 3, &header);
       bool same = block_size == FLASH.block_size && prog_size == FLASH.prog_size;
-      TEST_ASSERT_EQUAL_INT(same ? SPEIZ_BLOCK_VALID : SPEIZ_BLOCK_OTHER_SETTINGS, state);
+      TEST_ASSERT_EQUAL_INT(same ? SPEIZ_BLOCK_VALID : SPEIZ_BLOCK_OTHER_FORMAT, state);
       valid += same;
     }
   }
@@ -170,8 +162,7 @@ int main(void) {
   RUN_TEST(test_read_rejects_zeroed_flash);
   RUN_TEST(test_read_rejects_every_single_flipped_bit);
   RUN_TEST(test_read_rejects_other_data_with_a_correct_checksum);
-  RUN_TEST(test_read_reports_another_major_version);
-  RUN_TEST(test_read_accepts_another_minor_version);
+  RUN_TEST(test_read_reports_another_version);
   RUN_TEST(test_read_notices_every_other_size);
   RUN_TEST(test_errors_of_the_flash_are_reported);
   RUN_TEST(test_only_a_valid_block_changes_the_header);

@@ -8,10 +8,9 @@
 
 enum {
   OFFSET_MAGIC = 0,
-  OFFSET_MAJOR = 4,
-  OFFSET_MINOR = 5,
-  OFFSET_SETTINGS = 6,
-  OFFSET_RESERVED = 7,
+  OFFSET_VERSION = 4,
+  OFFSET_SETTINGS = 5,
+  OFFSET_RESERVED = 6,
   OFFSET_BLOCK_SEQ = 8,
   OFFSET_BOOT_ID = 12,
   OFFSET_FIRST_TIME = 16,
@@ -37,10 +36,10 @@ int speiz_block_header_write(const speiz_flash_t *flash, uint32_t block,
   uint8_t bytes[SPEIZ_BLOCK_HEADER_SIZE];
 
   put_le32(bytes + OFFSET_MAGIC, MAGIC);
-  bytes[OFFSET_MAJOR] = SPEIZ_FORMAT_MAJOR;
-  bytes[OFFSET_MINOR] = SPEIZ_FORMAT_MINOR;
+  bytes[OFFSET_VERSION] = SPEIZ_FORMAT_VERSION;
   bytes[OFFSET_SETTINGS] = settings_of(flash);
   bytes[OFFSET_RESERVED] = 0;
+  bytes[OFFSET_RESERVED + 1] = 0;
   put_le32(bytes + OFFSET_BLOCK_SEQ, header->block_seq);
   put_le32(bytes + OFFSET_BOOT_ID, header->boot_id);
   put_le64(bytes + OFFSET_FIRST_TIME, header->first_time);
@@ -60,11 +59,9 @@ speiz_block_state_t speiz_block_header_read(const speiz_flash_t *flash, uint32_t
       GET_LE32(bytes + OFFSET_CRC) != speiz_crc32c(0, bytes, OFFSET_CRC)) {
     return SPEIZ_BLOCK_NONE;
   }
-  if (bytes[OFFSET_MAJOR] != SPEIZ_FORMAT_MAJOR) {
-    return SPEIZ_BLOCK_UNSUPPORTED;
-  }
-  if (bytes[OFFSET_SETTINGS] != settings_of(flash)) {
-    return SPEIZ_BLOCK_OTHER_SETTINGS;
+  if (bytes[OFFSET_VERSION] != SPEIZ_FORMAT_VERSION ||
+      bytes[OFFSET_SETTINGS] != settings_of(flash)) {
+    return SPEIZ_BLOCK_OTHER_FORMAT;
   }
 
   header->block_seq = GET_LE32(bytes + OFFSET_BLOCK_SEQ);
