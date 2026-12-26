@@ -41,7 +41,7 @@ static void write_example(void) {
   TEST_ASSERT_EQUAL_INT(0, speiz_block_header_write(&FLASH, 3, &EXAMPLE));
 }
 
-static speiz_block_state_t read_state(void) {
+static int read_example(void) {
   speiz_block_header_t header;
   return speiz_block_header_read(&FLASH, 3, &header);
 }
@@ -75,7 +75,7 @@ static void test_read_gives_back_what_was_written(void) {
   speiz_block_header_t header;
 
   write_example();
-  TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_VALID, speiz_block_header_read(&FLASH, 3, &header));
+  TEST_ASSERT_EQUAL_INT(1, speiz_block_header_read(&FLASH, 3, &header));
   TEST_ASSERT_EQUAL_HEX32(EXAMPLE.block_seq, header.block_seq);
   TEST_ASSERT_EQUAL_HEX32(EXAMPLE.boot_id, header.boot_id);
   TEST_ASSERT_EQUAL_HEX64(EXAMPLE.first_time, header.first_time);
@@ -85,19 +85,19 @@ static void test_read_gives_back_what_was_written(void) {
 
 static void test_read_rejects_erased_flash(void) {
   memset(bytes, 0xFF, sizeof bytes);
-  TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_NONE, read_state());
+  TEST_ASSERT_EQUAL_INT(0, read_example());
 }
 
 static void test_read_rejects_zeroed_flash(void) {
   memset(bytes, 0, sizeof bytes);
-  TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_NONE, read_state());
+  TEST_ASSERT_EQUAL_INT(0, read_example());
 }
 
 static void test_read_rejects_every_single_flipped_bit(void) {
   write_example();
   for (unsigned bit = 0; bit < SPEIZ_BLOCK_HEADER_SIZE * 8; bit++) {
     bytes[bit / 8] ^= (uint8_t)(1u << (bit % 8));
-    TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_NONE, read_state());
+    TEST_ASSERT_EQUAL_INT(0, read_example());
     bytes[bit / 8] ^= (uint8_t)(1u << (bit % 8));
   }
 }
@@ -107,7 +107,7 @@ static void test_read_rejects_other_data_with_a_correct_checksum(void) {
     write_example();
     bytes[i]++;
     put_le32(bytes + 28, speiz_crc32c(0, bytes, 28));
-    TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_NONE, read_state());
+    TEST_ASSERT_EQUAL_INT(0, read_example());
   }
 }
 
@@ -115,7 +115,7 @@ static void test_read_reports_another_version(void) {
   write_example();
   bytes[2] = SPEIZ_FORMAT_VERSION + 1;
   put_le32(bytes + 28, speiz_crc32c(0, bytes, 28));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_OTHER_FORMAT, read_state());
+  TEST_ASSERT_EQUAL_INT(-1, read_example());
 }
 
 static void test_read_notices_every_other_size(void) {
@@ -128,9 +128,9 @@ static void test_read_notices_every_other_size(void) {
       speiz_block_header_t header;
       other.block_size = block_size;
       other.prog_size = prog_size;
-      speiz_block_state_t state = speiz_block_header_read(&other, 3, &header);
+      int found = speiz_block_header_read(&other, 3, &header);
       bool same = block_size == FLASH.block_size && prog_size == FLASH.prog_size;
-      TEST_ASSERT_EQUAL_INT(same ? SPEIZ_BLOCK_VALID : SPEIZ_BLOCK_OTHER_FORMAT, state);
+      TEST_ASSERT_EQUAL_INT(same ? 1 : -1, found);
       valid += same;
     }
   }
@@ -140,7 +140,7 @@ static void test_read_notices_every_other_size(void) {
 static void test_errors_of_the_flash_are_reported(void) {
   result = -1;
   TEST_ASSERT_EQUAL_INT(-1, speiz_block_header_write(&FLASH, 3, &EXAMPLE));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_READ_ERROR, read_state());
+  TEST_ASSERT_EQUAL_INT(-1, read_example());
 }
 
 static void test_only_a_valid_block_changes_the_header(void) {
@@ -149,7 +149,7 @@ static void test_only_a_valid_block_changes_the_header(void) {
 
   write_example();
   bytes[9] ^= 1;
-  TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_NONE, speiz_block_header_read(&FLASH, 3, &header));
+  TEST_ASSERT_EQUAL_INT(0, speiz_block_header_read(&FLASH, 3, &header));
   TEST_ASSERT_EQUAL_MEMORY(&before, &header, sizeof header);
 }
 

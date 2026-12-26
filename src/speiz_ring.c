@@ -39,12 +39,12 @@ int speiz_ring_scan(speiz_ring_t *ring, const speiz_flash_t *flash) {
 
   for (uint32_t block = 0; block < flash->block_count; block++) {
     speiz_block_header_t header;
-    speiz_block_state_t state = speiz_block_header_read(flash, block, &header);
+    int found = speiz_block_header_read(flash, block, &header);
 
-    if (state == SPEIZ_BLOCK_READ_ERROR || state == SPEIZ_BLOCK_OTHER_FORMAT) {
+    if (found == -1) {
       return -1;
     }
-    if (state == SPEIZ_BLOCK_VALID &&
+    if (found == 1 &&
         (ring->newest.block == SPEIZ_RING_NO_BLOCK ||
          numbers_between(ring->newest.block_header.block_seq, header.block_seq) < HALF_RANGE)) {
       set_newest(ring, block, &header);
@@ -65,7 +65,7 @@ int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t first_time
   speiz_block_header_t header;
 
   /* Nothing may be erased while the flash cannot be reached. */
-  if (speiz_block_header_read(flash, block, &header) == SPEIZ_BLOCK_READ_ERROR) {
+  if (speiz_block_header_read(flash, block, &header) == -1) {
     return -1;
   }
   header = (speiz_block_header_t){.block_seq = ring->next_seq,
@@ -75,11 +75,11 @@ int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t first_time
 
   if (flash->erase(flash->ctx, block) == 0 &&
       speiz_block_header_write(flash, block, &header) == 0) {
-    speiz_block_state_t state = speiz_block_header_read(flash, block, &header);
-    if (state == SPEIZ_BLOCK_READ_ERROR) {
+    int found = speiz_block_header_read(flash, block, &header);
+    if (found == -1) {
       return -1;
     }
-    if (state == SPEIZ_BLOCK_VALID && header.block_seq == ring->next_seq) {
+    if (found == 1 && header.block_seq == ring->next_seq) {
       set_newest(ring, block, &header);
       return 0;
     }
@@ -101,12 +101,12 @@ int speiz_ring_next_block(const speiz_ring_t *ring, speiz_place_t *place) {
   do {
     speiz_block_header_t header;
     block = block_after(flash, block);
-    speiz_block_state_t state = speiz_block_header_read(flash, block, &header);
+    int found = speiz_block_header_read(flash, block, &header);
 
-    if (state == SPEIZ_BLOCK_READ_ERROR) {
+    if (found == -1) {
       return -1;
     }
-    if (state == SPEIZ_BLOCK_VALID &&
+    if (found == 1 &&
         numbers_between(place->block_header.block_seq, header.block_seq) < smallest_gap) {
       smallest_gap = numbers_between(place->block_header.block_seq, header.block_seq);
       next = block;
@@ -115,7 +115,7 @@ int speiz_ring_next_block(const speiz_ring_t *ring, speiz_place_t *place) {
   if (next == SPEIZ_RING_NO_BLOCK) {
     return 0;
   }
-  if (speiz_block_header_read(flash, next, &place->block_header) != SPEIZ_BLOCK_VALID) {
+  if (speiz_block_header_read(flash, next, &place->block_header) != 1) {
     return -1;
   }
   place->block = next;
