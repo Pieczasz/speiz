@@ -1,9 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "speiz_ring.h"
 
-/* The numbers wrap around, so newer means less than half the number range ahead. */
-#define HALF_RANGE 0x7FFFFFFFu
-
 static bool is_power_of_two(uint32_t number) { return number != 0 && (number & (number - 1)) == 0; }
 
 static bool is_usable(const speiz_flash_t *flash) {
@@ -15,8 +12,6 @@ static bool is_usable(const speiz_flash_t *flash) {
 static uint32_t block_after(const speiz_flash_t *flash, uint32_t block) {
   return block + 1 < flash->block_count ? block + 1 : 0;
 }
-
-static uint32_t numbers_between(uint32_t older, uint32_t newer) { return newer - older - 1; }
 
 static void set_newest(speiz_ring_t *ring, uint32_t block, const speiz_block_header_t *header) {
   ring->newest.block_header = *header;
@@ -44,9 +39,7 @@ int speiz_ring_scan(speiz_ring_t *ring, const speiz_flash_t *flash) {
     if (found == -1) {
       return -1;
     }
-    if (found == 1 &&
-        (ring->newest.block == SPEIZ_RING_NO_BLOCK ||
-         numbers_between(ring->newest.block_header.block_seq, header.block_seq) < HALF_RANGE)) {
+    if (found == 1 && header.block_seq > ring->newest.block_header.block_seq) {
       set_newest(ring, block, &header);
     }
   }
@@ -94,7 +87,8 @@ int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t first_time
 /* Newer blocks are not always next to each other, because some blocks are skipped. */
 int speiz_ring_next_block(const speiz_ring_t *ring, speiz_place_t *place) {
   const speiz_flash_t *flash = ring->flash;
-  uint32_t smallest_gap = numbers_between(place->block_header.block_seq, ring->next_seq);
+  uint32_t seq = place->block_header.block_seq;
+  uint32_t next_seq = UINT32_MAX;
   uint32_t block = place->block;
   uint32_t next = SPEIZ_RING_NO_BLOCK;
 
@@ -106,12 +100,11 @@ int speiz_ring_next_block(const speiz_ring_t *ring, speiz_place_t *place) {
     if (found == -1) {
       return -1;
     }
-    if (found == 1 &&
-        numbers_between(place->block_header.block_seq, header.block_seq) < smallest_gap) {
-      smallest_gap = numbers_between(place->block_header.block_seq, header.block_seq);
+    if (found == 1 && header.block_seq > seq && header.block_seq < next_seq) {
+      next_seq = header.block_seq;
       next = block;
     }
-  } while (block != place->block && smallest_gap > 0);
+  } while (block != place->block && next_seq != seq + 1);
   if (next == SPEIZ_RING_NO_BLOCK) {
     return 0;
   }

@@ -123,10 +123,9 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
   return -1;
 }
 
+/* Behind block number 0, because the numbers start at 1. */
 speiz_log_cursor_t speiz_log_begin(const speiz_log_t *log) {
-  /* Half the number range back, so that every block is newer. */
-  return (speiz_log_cursor_t){.place = {.block_header.block_seq = log->ring.next_seq - 0x80000000u,
-                                        .off = log->ring.flash->block_size}};
+  return (speiz_log_cursor_t){.place.off = log->ring.flash->block_size};
 }
 
 static bool is_second_copy(const speiz_chunk_header_t *header, const speiz_chunk_header_t *last) {

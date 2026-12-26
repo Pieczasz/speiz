@@ -86,6 +86,7 @@ static void make_header_valid(uint32_t block) {
   uint8_t *start = memory + block * BLOCK_SIZE;
   speiz_block_header_t header;
   memcpy(&header, start, sizeof header);
+  header.block_seq >>= 1; /* higher numbers take longer than a chip lives */
   memset(start, 0xFF, SPEIZ_BLOCK_HEADER_SIZE);
   assert(speiz_block_header_write(&flash, block, &header) == 0);
 }

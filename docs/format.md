@@ -22,7 +22,7 @@ samples follow, and the rest of the block is erased, which reads as `FF`.
 | 2 | 1 | Format version: 1 |
 | 3 | 1 | `prog_size` |
 | 4 | 4 | `block_size` |
-| 8 | 4 | Block number, goes up with every new block |
+| 8 | 4 | Block number, starts at 1 and goes up with every new block |
 | 12 | 4 | Boot number, goes up when the device restarts |
 | 16 | 8 | Start time, the times of the chunks are relative to it |
 | 24 | 4 | Schema hash, the application's number for its list of series |
@@ -32,9 +32,8 @@ Without a correct checksum there is nothing to read in the block. speiz refuses 
 another format version or other settings, and erases nothing. It only notices other settings if a
 block with a correct header starts at the same address with both.
 
-Read the blocks in the order of their numbers, not in their order on the chip. The numbers start
-again at 0 after 2^32 - 1, so a block is newer than another one if its number is less than 2^31
-ahead.
+Read the blocks in the order of their numbers, not in their order on the chip. The numbers never
+start again: with a new block every second they last for 136 years.
 
 ## Chunks
 
