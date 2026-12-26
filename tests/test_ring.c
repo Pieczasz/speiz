@@ -351,7 +351,7 @@ static void write_header_with_other_settings(uint32_t block) {
 
 static void test_another_format_version_is_refused(void) {
   write_header(0, 1, 1);
-  memory[4] = SPEIZ_FORMAT_VERSION + 1;
+  memory[2] = SPEIZ_FORMAT_VERSION + 1;
   put_le32(memory + 28, speiz_crc32c(0, memory, 28));
   TEST_ASSERT_EQUAL_INT(-1, speiz_ring_scan(&ring, &flash));
   TEST_ASSERT_EQUAL_UINT32(0, ram.erase_calls);

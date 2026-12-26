@@ -18,10 +18,10 @@ samples follow, and the rest of the block is erased, which reads as `FF`.
 
 | Offset | Size | Field |
 |---|---|---|
-| 0 | 4 | `SPEZ` |
-| 4 | 1 | Format version: 1 |
-| 5 | 1 | Flash settings: bits 0 to 4 are log2 of `block_size`, bits 5 to 7 are log2 of `prog_size` |
-| 6 | 2 | Reserved: 0 |
+| 0 | 2 | `SP` |
+| 2 | 1 | Format version: 1 |
+| 3 | 1 | `prog_size` |
+| 4 | 4 | `block_size` |
 | 8 | 4 | Block number, goes up with every new block |
 | 12 | 4 | Boot number, goes up when the device restarts |
 | 16 | 8 | Start time, the times of the chunks are relative to it |

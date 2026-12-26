@@ -51,9 +51,9 @@ static void test_every_field_is_written_at_its_offset(void) {
   write_example();
 
   const uint8_t expected[28] = {
-      'S',  'P',  'E',  'Z',                          /* magic */
-      0x01, 0x6C, 0x00, 0x00,                         /* version, 2^3 and 2^12 bytes, reserved */
-      0x44, 0x33, 0x22, 0x11,                         /* block_seq, lowest byte first */
+      'S',  'P',  0x01, 0x08,                         /* magic, version, prog_size */
+      0x00, 0x10, 0x00, 0x00,                         /* block_size, lowest byte first */
+      0x44, 0x33, 0x22, 0x11,                         /* block_seq */
       0x88, 0x77, 0x66, 0x55,                         /* boot_id */
       0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01, /* first_time */
       0xD4, 0xC3, 0xB2, 0xA1,                         /* schema_hash */
@@ -103,7 +103,7 @@ static void test_read_rejects_every_single_flipped_bit(void) {
 }
 
 static void test_read_rejects_other_data_with_a_correct_checksum(void) {
-  for (uint32_t i = 0; i < 4; i++) {
+  for (uint32_t i = 0; i < 2; i++) {
     write_example();
     bytes[i]++;
     put_le32(bytes + 28, speiz_crc32c(0, bytes, 28));
@@ -113,7 +113,7 @@ static void test_read_rejects_other_data_with_a_correct_checksum(void) {
 
 static void test_read_reports_another_version(void) {
   write_example();
-  bytes[4] = SPEIZ_FORMAT_VERSION + 1;
+  bytes[2] = SPEIZ_FORMAT_VERSION + 1;
   put_le32(bytes + 28, speiz_crc32c(0, bytes, 28));
   TEST_ASSERT_EQUAL_INT(SPEIZ_BLOCK_OTHER_FORMAT, read_state());
 }

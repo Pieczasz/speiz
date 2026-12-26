@@ -4,13 +4,11 @@
 #include "speiz_bytes.h"
 #include "speiz_crc32c.h"
 
-#define MAGIC 0x5A455053u /* "SPEZ" */
-
 enum {
-  OFFSET_MAGIC = 0,
-  OFFSET_VERSION = 4,
-  OFFSET_SETTINGS = 5,
-  OFFSET_RESERVED = 6,
+  OFFSET_MAGIC = 0, /* "SP" */
+  OFFSET_VERSION = 2,
+  OFFSET_PROG_SIZE = 3,
+  OFFSET_BLOCK_SIZE = 4,
   OFFSET_BLOCK_SEQ = 8,
   OFFSET_BOOT_ID = 12,
   OFFSET_FIRST_TIME = 16,
@@ -18,28 +16,15 @@ enum {
   OFFSET_CRC = 28,
 };
 
-static uint32_t exponent_of(uint32_t power_of_two) {
-  uint32_t exponent = 0;
-  while (power_of_two > 1) {
-    power_of_two >>= 1;
-    exponent++;
-  }
-  return exponent;
-}
-
-static uint8_t settings_of(const speiz_flash_t *flash) {
-  return (uint8_t)(exponent_of(flash->prog_size) << 5 | exponent_of(flash->block_size));
-}
-
 int speiz_block_header_write(const speiz_flash_t *flash, uint32_t block,
                              const speiz_block_header_t *header) {
   uint8_t bytes[SPEIZ_BLOCK_HEADER_SIZE];
 
-  put_le32(bytes + OFFSET_MAGIC, MAGIC);
+  bytes[OFFSET_MAGIC] = 'S';
+  bytes[OFFSET_MAGIC + 1] = 'P';
   bytes[OFFSET_VERSION] = SPEIZ_FORMAT_VERSION;
-  bytes[OFFSET_SETTINGS] = settings_of(flash);
-  bytes[OFFSET_RESERVED] = 0;
-  bytes[OFFSET_RESERVED + 1] = 0;
+  bytes[OFFSET_PROG_SIZE] = (uint8_t)flash->prog_size;
+  put_le32(bytes + OFFSET_BLOCK_SIZE, flash->block_size);
   put_le32(bytes + OFFSET_BLOCK_SEQ, header->block_seq);
   put_le32(bytes + OFFSET_BOOT_ID, header->boot_id);
   put_le64(bytes + OFFSET_FIRST_TIME, header->first_time);
@@ -55,12 +40,13 @@ speiz_block_state_t speiz_block_header_read(const speiz_flash_t *flash, uint32_t
   if (flash->read(flash->ctx, block, 0, bytes, sizeof bytes) != 0) {
     return SPEIZ_BLOCK_READ_ERROR;
   }
-  if (GET_LE32(bytes + OFFSET_MAGIC) != MAGIC ||
+  if (bytes[OFFSET_MAGIC] != 'S' || bytes[OFFSET_MAGIC + 1] != 'P' ||
       GET_LE32(bytes + OFFSET_CRC) != speiz_crc32c(0, bytes, OFFSET_CRC)) {
     return SPEIZ_BLOCK_NONE;
   }
   if (bytes[OFFSET_VERSION] != SPEIZ_FORMAT_VERSION ||
-      bytes[OFFSET_SETTINGS] != settings_of(flash)) {
+      bytes[OFFSET_PROG_SIZE] != flash->prog_size ||
+      GET_LE32(bytes + OFFSET_BLOCK_SIZE) != flash->block_size) {
     return SPEIZ_BLOCK_OTHER_FORMAT;
   }
 

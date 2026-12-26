@@ -62,7 +62,7 @@ fn main() {
     assert_eq!(unsafe { speiz_ring_scan(&mut ring, &flash) }, 0);
     assert_eq!(unsafe { speiz_ring_advance(&mut ring, 1, 0x1122334455667788, 0) }, 0);
 
-    assert_eq!(&chip[0][..4], b"SPEZ");
+    assert_eq!(&chip[0][..2], b"SP");
     assert_eq!(chip[0][16..24], 0x1122334455667788u64.to_le_bytes());
     assert_eq!(chip[0][32..], [0xFF; BLOCK_SIZE - 32]);
     assert_eq!(chip[1], [0; BLOCK_SIZE]);
