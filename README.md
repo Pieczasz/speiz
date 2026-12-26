@@ -50,9 +50,10 @@ make help
 
 Needs `gcc` or `clang`, GNU `make`, `clang-format` and `clang-tidy`. `make test-cpp` needs a C++
 compiler (`gcc-c++` on Fedora, `g++` on Debian and Ubuntu), `make test-rust` needs `rustc`.
-`make size` also needs the Arm toolchain:
+`make size` also needs the Arm toolchain. Some of it is in extra packages:
 
 ```sh
+sudo dnf install libasan libubsan                                   # Fedora, for make test
 sudo dnf install arm-none-eabi-gcc-cs arm-none-eabi-newlib          # Fedora
 sudo dnf install qemu-system-arm-core                               # Fedora, for make test-m0
 sudo dnf install clang compiler-rt                                  # Fedora, for make fuzz

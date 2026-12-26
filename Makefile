@@ -20,6 +20,9 @@ RUSTC        ?= rustc
 FUZZ_CC      ?= clang
 FUZZ_SECONDS ?= 60
 
+# The tests notice memory errors and undefined behaviour. `make test SAN=` runs them without that.
+SAN          ?= -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+
 # Flash budget for the library on Cortex-M0+, in bytes (.text + .data of the object files).
 SIZE_BUDGET  ?= 8192
 
@@ -28,23 +31,6 @@ WARN     := -Wall -Wextra -Wpedantic -Werror -Wshadow -Wconversion -Wdouble-prom
             -Wstrict-prototypes -Wmissing-prototypes -Wundef -Wvla
 TESTWARN := -Wall -Wextra -Werror -Wshadow
 ARMFLAGS := -mcpu=cortex-m0plus -mthumb -Os -ffunction-sections -fdata-sections
-
-# Tests run with ASan and UBSan when the compiler can link them. `make test SAN=` turns them off.
-# On GitHub (CI is set) missing sanitizers are an error, so the workflow can never skip them quietly.
-ifeq ($(origin SAN),undefined)
-  SAN := -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
-  ifneq ($(filter test ci,$(MAKECMDGOALS)),)
-    SAN_OK := $(shell mkdir -p $(BUILD) && echo 'int main(void){return 0;}' | \
-                $(CC) -x c - $(SAN) -o $(BUILD)/.san-probe 2>/dev/null && echo yes)
-    ifneq ($(SAN_OK),yes)
-      ifdef CI
-        $(error $(CC) cannot link the sanitizer runtimes)
-      endif
-      $(warning sanitizer runtimes not found, running the tests without them. Fedora: sudo dnf install libasan libubsan)
-      SAN :=
-    endif
-  endif
-endif
 
 LIB_SRC  := $(wildcard src/*.c src/*/*.c)
 PORT_SRC := $(wildcard port/*.c)
@@ -85,7 +71,7 @@ $(L)/%.o: %.c
 	$(CC) $(STD) $(WARN) -Os -fPIC -ffunction-sections -fdata-sections -Iinclude -MMD -MP -c $< -o $@
 
 # ---------------------------------------------------------------- tests (host, sanitizers)
-test: $(T_BIN) ## Build and run every tests/test_*.c, with ASan and UBSan when available
+test: $(T_BIN) ## Build and run every tests/test_*.c, with ASan and UBSan
 	@fail=0; for t in $(T_BIN); do echo "== $$t"; $$t || fail=1; done; \
 	if [ $$fail -eq 0 ]; then echo "all test programs passed"; else echo "TEST FAILURES"; fi; exit $$fail
 
