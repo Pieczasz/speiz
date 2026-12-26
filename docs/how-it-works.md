@@ -55,10 +55,11 @@ times only the change of the step. Sensors change slowly, so these are mostly 0 
 2. The chunk is written behind the newest one and then searched like a reader would do it. Only if
    it is found, it counts as saved (`save_chunk`).
 3. If there is no room for it or it is not found, the next block is erased and tried
-   (`start_next_block`). That is the oldest one.
+   (`start_block`). That is usually the oldest one.
 
-**The device starts** (`speiz_log_open`). The newest block with a chunk is searched. Then all its
-chunks are read, and writing continues behind them.
+**The device starts** (`speiz_log_open`). The newest block with a chunk is searched, and the block
+that was started last (`find_newest`). Usually it is the same block. Writing continues in the one
+that was started last.
 
 **Data is read** (`speiz_reader_next`). Blocks in the order of their numbers, and in each block one
 chunk after the other.
@@ -68,7 +69,7 @@ chunk after the other.
 | Problem | Solution |
 |---|---|
 | The power fails during a write | The checksum is wrong, so the reader skips the chunk. The next one is written behind it |
-| The power fails in a new block before its first chunk is saved | Blocks without a chunk do not count. The newest chunk stays in `newest`, and its block is never erased |
+| The power fails in a new block before its first chunk is saved | The new block is continued at the next start. The block with the newest chunk is in `newest_block`, and it is never erased |
 | Erasing fails and leaves old chunks behind | The checksum of a chunk includes the one of its block, so they do not count |
 | Writing a chunk fails, but it is readable | The second try is marked (`second_try`), and the reader skips the copy |
 | The connection to the flash breaks | After 4 failed blocks nothing is written until the next start. Then the same 4 blocks are tried again, so the rest of the history stays |
@@ -81,6 +82,4 @@ chunk after the other.
   another chunk was appended in between, it may be read twice.
 - A read error right after writing looks like a failed write. Then the oldest block may be erased
   earlier than needed.
-- If the power fails during the first chunk of a new block, the block is erased once more. If that
-  happens at every start, it wears out early.
 - With more than three broken blocks next to each other, saving stops. The history stays readable.

@@ -204,7 +204,7 @@ static void test_one_block_with_other_settings_is_enough_to_refuse_the_flash(voi
     save_range(1, 20);
     flash.erase(flash.ctx, block);
     flash.prog_size = 8;
-    speiz_block_header_write(&flash, block, &log_.newest.block_header);
+    speiz_block_header_write(&flash, block, &log_.current.block_header);
     flash.prog_size = 4;
     TEST_ASSERT_EQUAL_INT(-1, speiz_log_open(&log_, &flash, 0));
   }
@@ -268,12 +268,14 @@ static void test_new_block_after_127_restarts(void) {
 }
 
 static void test_block_of_another_series_list_is_not_continued(void) {
-  open_log();
-  save(1);
-  TEST_ASSERT_EQUAL_INT(0, speiz_log_open(&log_, &flash, 1));
-  save(2);
-  TEST_ASSERT_EQUAL_UINT32(1, log_.newest.block);
-  TEST_ASSERT_EQUAL_UINT32(2, log_.boot_id);
+  const uint32_t schema_hashes[] = {5, 0x10005, 5};
+  const uint32_t blocks[] = {0, 1, 2};
+  for (uint32_t i = 0; i < 3; i++) {
+    TEST_ASSERT_EQUAL_INT(0, speiz_log_open(&log_, &flash, schema_hashes[i]));
+    save(1 + i);
+  }
+  EXPECT_CHUNKS(1, 2, 3);
+  TEST_ASSERT_EQUAL_UINT32_ARRAY(blocks, after.block, 3);
 }
 
 static const uint32_t MANY_READS = 10000;
@@ -288,7 +290,7 @@ static void test_opening_and_reading_need_few_reads(void) {
 
   start_counting_reads();
   open_log();
-  TEST_ASSERT_LESS_THAN_UINT32(MAX_BLOCK_COUNT + 20, counted_reads()); /* the newest block: 18 */
+  TEST_ASSERT_LESS_THAN_UINT32(MAX_BLOCK_COUNT + 2 * 18, counted_reads()); /* two blocks */
 
   start_counting_reads();
   read_all(&after);
