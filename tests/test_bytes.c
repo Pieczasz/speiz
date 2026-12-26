@@ -21,18 +21,18 @@ static void test_put_writes_the_lowest_byte_first(void) {
 
 static void test_get_reads_the_lowest_byte_first(void) {
   const uint8_t bytes[8] = {0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01};
-  TEST_ASSERT_EQUAL_HEX32(0x05060708u, get_le32(bytes));
+  TEST_ASSERT_EQUAL_HEX32(0x05060708u, GET_LE32(bytes));
   TEST_ASSERT_EQUAL_HEX64(0x0102030405060708ull, get_le64(bytes));
 }
 
 static void test_largest_values_survive(void) {
   uint8_t bytes[8];
   put_le32(bytes, 0xFFFFFFFFu);
-  TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFFu, get_le32(bytes));
+  TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFFu, GET_LE32(bytes));
   put_le64(bytes, 0xFFFFFFFFFFFFFFFFull);
   TEST_ASSERT_EQUAL_HEX64(0xFFFFFFFFFFFFFFFFull, get_le64(bytes));
   put_le32(bytes, 0x80000000u);
-  TEST_ASSERT_EQUAL_HEX32(0x80000000u, get_le32(bytes));
+  TEST_ASSERT_EQUAL_HEX32(0x80000000u, GET_LE32(bytes));
   put_le64(bytes, 0x8000000000000000ull);
   TEST_ASSERT_EQUAL_HEX64(0x8000000000000000ull, get_le64(bytes));
 }

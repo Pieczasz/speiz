@@ -18,12 +18,12 @@ static inline void put_le64(uint8_t *p, uint64_t value) {
   put_le32(p + 4, (uint32_t)(value >> 32));
 }
 
-static inline uint32_t get_le32(const uint8_t *p) {
-  return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-}
+/* A macro, because GCC would not inline a function here, and calls need more code. */
+#define GET_LE32(p)                                                                                \
+  ((uint32_t)(p)[0] | ((uint32_t)(p)[1] << 8) | ((uint32_t)(p)[2] << 16) | ((uint32_t)(p)[3] << 24))
 
 static inline uint64_t get_le64(const uint8_t *p) {
-  return (uint64_t)get_le32(p) | ((uint64_t)get_le32(p + 4) << 32);
+  return (uint64_t)GET_LE32(p) | ((uint64_t)GET_LE32(p + 4) << 32);
 }
 
 /* A varint holds 7 bits per byte, and only its last byte has a clear top bit. This one is written

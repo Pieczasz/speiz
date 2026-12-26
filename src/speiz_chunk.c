@@ -100,7 +100,7 @@ static int check(const speiz_flash_t *flash, const speiz_place_t *place,
     return -1;
   }
   uint32_t crc = finish_crc(header->payload_crc, &place->block_header, bytes + OFFSET_SERIES, end);
-  return crc == get_le32(bytes + OFFSET_CRC);
+  return crc == GET_LE32(bytes + OFFSET_CRC);
 }
 
 int speiz_chunk_find(const speiz_flash_t *flash, speiz_place_t *place,

@@ -62,7 +62,7 @@ static void test_seal_writes_every_field_right_before_the_payload(void) {
 static void test_crc_covers_payload_block_and_header(void) {
   uint32_t crc = speiz_crc32c(0, payload, PAYLOAD_SIZE);
   crc = speiz_crc32c(crc ^ BLOCK_HEADER.crc, chunk + 4, HEADER_SIZE - 4);
-  TEST_ASSERT_EQUAL_HEX32(crc, get_le32(chunk));
+  TEST_ASSERT_EQUAL_HEX32(crc, GET_LE32(chunk));
 }
 
 static void test_written_chunk_is_valid(void) {

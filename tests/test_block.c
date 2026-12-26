@@ -80,7 +80,7 @@ static void test_read_gives_back_what_was_written(void) {
   TEST_ASSERT_EQUAL_HEX32(EXAMPLE.boot_id, header.boot_id);
   TEST_ASSERT_EQUAL_HEX64(EXAMPLE.first_time, header.first_time);
   TEST_ASSERT_EQUAL_HEX32(EXAMPLE.schema_hash, header.schema_hash);
-  TEST_ASSERT_EQUAL_HEX32(get_le32(bytes + 28), header.crc);
+  TEST_ASSERT_EQUAL_HEX32(GET_LE32(bytes + 28), header.crc);
 }
 
 static void test_read_rejects_erased_flash(void) {
