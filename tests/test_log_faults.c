@@ -337,6 +337,28 @@ static void test_opening_reports_every_read_error(void) {
   }
 }
 
+/* The caller may ignore that opening failed. */
+static void expect_nothing_is_written(void) {
+  uint32_t erase_calls = ram.erase_calls;
+  uint32_t prog_calls = ram.prog_calls;
+
+  TEST_ASSERT_EQUAL_INT(-1, speiz_log_open(&log_, &flash, 0));
+  TEST_ASSERT_EQUAL_INT(-1, append(21));
+  TEST_ASSERT_EQUAL_UINT32(erase_calls, ram.erase_calls);
+  TEST_ASSERT_EQUAL_UINT32(prog_calls, ram.prog_calls);
+}
+
+static void test_nothing_is_written_if_opening_failed(void) {
+  open_log();
+  save_range(1, 20);
+  speiz_flash_ram_fail_read_after(&ram, 10);
+  expect_nothing_is_written();
+  flash.prog_size = 8; /* another setting than before */
+  expect_nothing_is_written();
+  flash.prog_size = 0;
+  expect_nothing_is_written();
+}
+
 static void test_reading_continues_after_a_read_error(void) {
   open_log();
   save_range(1, 5);
@@ -672,6 +694,7 @@ int main(void) {
   RUN_TEST(test_chunk_that_completes_the_one_before_it_is_not_lost);
 
   RUN_TEST(test_opening_reports_every_read_error);
+  RUN_TEST(test_nothing_is_written_if_opening_failed);
   RUN_TEST(test_reading_continues_after_a_read_error);
   RUN_TEST(test_one_read_error_during_append_does_not_stop_saving);
   RUN_TEST(test_failed_append_leaves_the_newest_block_alone);

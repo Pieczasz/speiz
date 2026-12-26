@@ -38,16 +38,13 @@ static int find_newest_block(speiz_log_t *log) {
 }
 
 int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema_hash) {
-  if (!is_usable(flash)) {
-    return -1;
-  }
   *log = (speiz_log_t){.newest = {.block = NO_BLOCK, .off = flash->block_size},
                        .flash = flash,
                        .write_off = flash->block_size,
                        .next_seq = 1,
                        .boot_id = 1,
                        .schema_hash = schema_hash};
-  if (find_newest_block(log) != 0) {
+  if (!is_usable(flash) || find_newest_block(log) != 0) {
     return -1;
   }
 
@@ -62,6 +59,7 @@ int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema
       place.block_header.schema_hash == schema_hash) {
     log->write_off = place.off;
   }
+  log->is_open = found == 0;
   return found;
 }
 
@@ -120,7 +118,7 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
   uint8_t *payload = chunk + SPEIZ_CHUNK_MAX_HEADER_SIZE;
   speiz_place_t place = log->newest;
 
-  if (header->series > SPEIZ_CHUNK_MAX_SERIES ||
+  if (!log->is_open || header->series > SPEIZ_CHUNK_MAX_SERIES ||
       !speiz_chunk_fits(flash, SPEIZ_BLOCK_HEADER_SIZE + SPEIZ_CHUNK_MAX_HEADER_SIZE,
                         header->payload_size)) {
     return -1;
@@ -129,13 +127,13 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
 
   uint32_t failed_blocks = 0;
   while (!save_chunk(log, &place, header, payload)) {
-    if (failed_blocks == SPEIZ_LOG_MAX_FAILED_BLOCKS) {
-      log->gave_up = true;
-    }
-    if (log->gave_up || !start_next_block(log, &place, header->first_time)) {
+    if (failed_blocks++ == SPEIZ_LOG_MAX_FAILED_BLOCKS) {
+      log->is_open = false;
       return -1;
     }
-    failed_blocks++;
+    if (!start_next_block(log, &place, header->first_time)) {
+      return -1;
+    }
   }
   log->newest = place;
   return 0;

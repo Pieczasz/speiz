@@ -146,7 +146,7 @@ static void step(uint8_t action, uint8_t number) {
     blocks_may_be_lost = SPEIZ_LOG_MAX_FAILED_BLOCKS;
     break;
   default:
-    assert(append(number, action / 8) || !ram.powered || ram.broken_blocks != 0 || log_.gave_up);
+    assert(append(number, action / 8) || !ram.powered || ram.broken_blocks != 0 || !log_.is_open);
   }
   ram.read_error_armed = false;
   if (!ram.powered) {
