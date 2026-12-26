@@ -4,17 +4,13 @@
 #include "speiz_bytes.h"
 #include "speiz_crc32c.h"
 
-#define PART_SIZE 20u         /* the largest chunk header fits in one part */
+#define PART_SIZE 20u /* the largest chunk header fits in one part */
+#define CRC_SIZE 4u
 #define RESTARTS_FOLLOW 0x80u /* most chunks need no byte for restarts and SECOND_TRY_BIT */
 #define SECOND_TRY_BIT 0x80u
 #define MAX_PAYLOAD_SIZE_BYTES 2u
 #define MAX_TIME_BYTES 10u
 #define ERASED_PAYLOAD_SIZE 0x3FFFu
-
-enum {
-  OFFSET_CRC = 0,
-  OFFSET_SERIES = 4, /* and RESTARTS_FOLLOW, then up to three fields that differ in size */
-};
 
 /* 0, -1, 1, -2, 2 become 0, 1, 2, 3, 4, because the clock can be set back. */
 static uint64_t zigzag(uint64_t change) { return (change << 1) ^ (0u - (change >> 63)); }
@@ -30,30 +26,53 @@ bool speiz_chunk_fits(const speiz_flash_t *flash, uint32_t payload_off, uint32_t
          payload_off + payload_size <= flash->block_size;
 }
 
-/* Includes the checksum of the block, so chunks left behind by a failed erase do not count. */
-static uint32_t finish_crc(uint32_t payload_crc, const speiz_block_header_t *block_header,
-                           const uint8_t *first, const uint8_t *end) {
-  return speiz_crc32c(payload_crc ^ block_header->crc, first, (size_t)(end - first));
-}
-
-uint8_t *speiz_chunk_seal(uint8_t *payload, const speiz_chunk_header_t *header,
-                          const speiz_block_header_t *block_header) {
-  uint32_t payload_crc = speiz_crc32c(0, payload, header->payload_size);
-
-  uint8_t *start =
-      put_varint_before(payload, zigzag(header->first_time - block_header->first_time));
-  start = put_varint_before(start, header->payload_size);
+/* Writes everything between the checksum and the payload, from the end to the start. */
+static uint8_t *put_fields(uint8_t *end, const speiz_chunk_header_t *header,
+                           const speiz_block_header_t *block_header) {
+  uint32_t series = header->series;
   uint32_t restarts =
       (header->boot_id - block_header->boot_id) | (header->second_try ? SECOND_TRY_BIT : 0);
-  uint32_t series = header->series;
+
+  uint8_t *start = put_varint_before(end, zigzag(header->first_time - block_header->first_time));
+  start = put_varint_before(start, header->payload_size);
   if (restarts != 0) {
     *--start = (uint8_t)restarts;
     series |= RESTARTS_FOLLOW;
   }
   *--start = (uint8_t)series;
-  uint32_t crc = finish_crc(payload_crc, block_header, start, payload);
-  start -= sizeof crc;
-  put_le32(start, crc);
+  return start;
+}
+
+/* Returns the end. */
+static const uint8_t *get_fields(const uint8_t *start, speiz_chunk_header_t *header,
+                                 const speiz_block_header_t *block_header) {
+  uint64_t payload_size;
+  uint64_t time;
+  uint32_t series = *start++;
+  uint32_t restarts = series >= RESTARTS_FOLLOW ? *start++ : 0;
+  start = get_varint(start, MAX_PAYLOAD_SIZE_BYTES, &payload_size);
+  start = get_varint(start, MAX_TIME_BYTES, &time);
+
+  header->series = (uint8_t)(series & ~RESTARTS_FOLLOW);
+  header->boot_id = block_header->boot_id + (restarts & SPEIZ_CHUNK_MAX_RESTARTS);
+  header->second_try = (restarts & SECOND_TRY_BIT) != 0;
+  header->payload_size = (uint16_t)payload_size;
+  header->first_time = block_header->first_time + unzigzag(time);
+  return start;
+}
+
+/* Includes the checksum of the block, so chunks left behind by a failed erase do not count. */
+static uint32_t checksum(uint32_t payload_crc, const speiz_block_header_t *block_header,
+                         const uint8_t *fields, const uint8_t *end) {
+  return speiz_crc32c(payload_crc ^ block_header->crc, fields, (size_t)(end - fields));
+}
+
+uint8_t *speiz_chunk_seal(uint8_t *payload, const speiz_chunk_header_t *header,
+                          const speiz_block_header_t *block_header) {
+  uint32_t payload_crc = speiz_crc32c(0, payload, header->payload_size);
+  uint8_t *fields = put_fields(payload, header, block_header);
+  uint8_t *start = fields - CRC_SIZE;
+  put_le32(start, checksum(payload_crc, block_header, fields, payload));
   return start;
 }
 
@@ -87,26 +106,15 @@ static int read_payload_crc(const speiz_flash_t *flash, uint32_t block,
 }
 
 /* Moves `place` behind the chunk that starts there. Returns 1, 0 if it is not valid, or -1. */
-static int check(const speiz_flash_t *flash, speiz_place_t *place, speiz_chunk_header_t *header) {
+static int read_chunk(const speiz_flash_t *flash, speiz_place_t *place,
+                      speiz_chunk_header_t *header) {
   uint8_t bytes[PART_SIZE] = {0};
+  const uint8_t *fields = bytes + CRC_SIZE;
 
   if (read_part(flash, place->block, place->off, flash->block_size, bytes) < 0) {
     return -1;
   }
-
-  uint64_t payload_size;
-  uint64_t time;
-  const uint8_t *end = bytes + OFFSET_SERIES;
-  uint32_t series = *end++;
-  uint32_t restarts = series >= RESTARTS_FOLLOW ? *end++ : 0;
-  end = get_varint(end, MAX_PAYLOAD_SIZE_BYTES, &payload_size);
-  end = get_varint(end, MAX_TIME_BYTES, &time);
-
-  header->series = (uint8_t)(series & ~RESTARTS_FOLLOW);
-  header->boot_id = place->block_header.boot_id + (restarts & SPEIZ_CHUNK_MAX_RESTARTS);
-  header->second_try = (restarts & SECOND_TRY_BIT) != 0;
-  header->payload_size = (uint16_t)payload_size;
-  header->first_time = place->block_header.first_time + unzigzag(time);
+  const uint8_t *end = get_fields(fields, header, &place->block_header);
   header->payload_off = place->off + (uint32_t)(end - bytes);
 
   /* The checksum alone would accept some erased or zeroed flash. */
@@ -116,8 +124,7 @@ static int check(const speiz_flash_t *flash, speiz_place_t *place, speiz_chunk_h
   if (read_payload_crc(flash, place->block, header) != 0) {
     return -1;
   }
-  uint32_t crc = finish_crc(header->payload_crc, &place->block_header, bytes + OFFSET_SERIES, end);
-  if (crc != GET_LE32(bytes + OFFSET_CRC)) {
+  if (checksum(header->payload_crc, &place->block_header, fields, end) != GET_LE32(bytes)) {
     return 0;
   }
   place->off = speiz_chunk_size_on_flash(flash, header->payload_off + header->payload_size);
@@ -143,10 +150,10 @@ static int find_end(const speiz_flash_t *flash, uint32_t block, uint32_t off, ui
 
 int speiz_chunk_find(const speiz_flash_t *flash, speiz_place_t *place,
                      speiz_chunk_header_t *header) {
-  uint32_t end = 0;
+  uint32_t end = 0; /* only looked up if something is not valid */
   int found;
 
-  while ((found = check(flash, place, header)) == 0) {
+  while ((found = read_chunk(flash, place, header)) == 0) {
     if (end == 0 && find_end(flash, place->block, place->off, &end) != 0) {
       return -1;
     }
