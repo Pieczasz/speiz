@@ -94,20 +94,19 @@ static bool start_block(speiz_log_t *log, uint32_t block, uint64_t first_time) {
   return true;
 }
 
-/* Returns false if there is no room, or if a reader would not find the chunk. */
+/* Returns false if there is no room, or if a reader would not find exactly this chunk. */
 static bool save_chunk(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *payload) {
   speiz_chunk_header_t found;
 
   header->second_try = log->second_try;
-  int written = speiz_chunk_write(log->flash, &log->current, log->write_off, header, payload);
-  if (written == 0) {
+  if (!speiz_chunk_write(log->flash, &log->current, log->write_off, header, payload)) {
     return false;
   }
   /* Both stay like this if the chunk is not found. */
   log->write_off = log->flash->block_size;
   log->second_try = true;
-  if (written == -1 || speiz_chunk_find(log->flash, &log->current, &found) != 1 ||
-      found.payload_off != header->payload_off) {
+  if (speiz_chunk_find(log->flash, &log->current, &found) != 1 ||
+      found.payload_off != header->payload_off || found.payload_crc != header->payload_crc) {
     return false;
   }
   log->write_off = log->current.off;

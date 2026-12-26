@@ -46,11 +46,11 @@ void setUp(void) {
 }
 void tearDown(void) {}
 
-static int write_at(uint32_t off, speiz_chunk_header_t header) {
+static bool write_at(uint32_t off, speiz_chunk_header_t header) {
   return speiz_chunk_write(&flash, &place, off, &header, payload);
 }
 
-static void write_example(void) { TEST_ASSERT_EQUAL_INT(1, write_at(OFFSET, EXAMPLE)); }
+static void write_example(void) { TEST_ASSERT_TRUE(write_at(OFFSET, EXAMPLE)); }
 
 static int find_from(uint32_t off) {
   place.off = off;
@@ -95,7 +95,7 @@ static void check_header_size(uint64_t time_since_block, uint16_t payload_size, 
                                        .boot_id = BLOCK_HEADER.boot_id + restarts,
                                        .payload_size = payload_size};
   setUp();
-  TEST_ASSERT_EQUAL_INT(1, write_at(OFFSET, header));
+  TEST_ASSERT_TRUE(write_at(OFFSET, header));
   TEST_ASSERT_EQUAL_INT(1, find_from(OFFSET));
   TEST_ASSERT_EQUAL_UINT32(OFFSET + expected, found.payload_off);
   TEST_ASSERT_EQUAL_HEX64(header.first_time, found.first_time);
@@ -153,7 +153,7 @@ static void test_torn_chunk_is_never_valid(void) {
   for (uint32_t cut = 0; cut < SIZE; cut++) {
     setUp();
     speiz_flash_ram_cut_power_after(&ram, cut);
-    TEST_ASSERT_EQUAL_INT(-1, write_at(OFFSET, EXAMPLE));
+    TEST_ASSERT_TRUE(write_at(OFFSET, EXAMPLE));
     speiz_flash_ram_power_on(&ram);
     TEST_ASSERT_EQUAL_INT(0, find_from(OFFSET));
     TEST_ASSERT_EQUAL_UINT32(OFFSET + cut, place.off);
@@ -178,7 +178,7 @@ static void test_chunk_is_found_behind_damage_anywhere(void) {
   const speiz_chunk_header_t header = {
       .first_time = 1001, .boot_id = BLOCK_HEADER.boot_id, .payload_size = 32 - 7};
   const uint32_t off = OFFSET + 64;
-  TEST_ASSERT_EQUAL_INT(1, write_at(off, header));
+  TEST_ASSERT_TRUE(write_at(off, header));
 
   for (uint32_t damaged = OFFSET; damaged < off; damaged++) {
     memory[damaged] = 0;
@@ -205,7 +205,7 @@ static void test_chunk_is_padded_to_whole_program_units(void) {
     const uint32_t padded_size = (size + prog_size - 1) / prog_size * prog_size;
     setUp();
     ram.prog_size = flash.prog_size = prog_size;
-    TEST_ASSERT_EQUAL_INT(1, write_at(OFFSET, SMALL_CHUNK));
+    TEST_ASSERT_TRUE(write_at(OFFSET, SMALL_CHUNK));
     TEST_ASSERT_EQUAL_UINT32(padded_size, ram.prog_bytes);
     TEST_ASSERT_EACH_EQUAL_HEX8(0xFF, chunk + size, 32);
     TEST_ASSERT_EQUAL_INT(1, find_from(OFFSET));
@@ -216,10 +216,10 @@ static void test_chunk_is_padded_to_whole_program_units(void) {
 static void test_chunk_needs_room_for_all_its_program_units(void) {
   const uint32_t padded_size = 32; /* 7 + 10 bytes */
   ram.prog_size = flash.prog_size = 16;
-  TEST_ASSERT_EQUAL_INT(0, write_at(BLOCK_SIZE, SMALL_CHUNK));
-  TEST_ASSERT_EQUAL_INT(0, write_at(BLOCK_SIZE - 16, SMALL_CHUNK));
+  TEST_ASSERT_FALSE(write_at(BLOCK_SIZE, SMALL_CHUNK));
+  TEST_ASSERT_FALSE(write_at(BLOCK_SIZE - 16, SMALL_CHUNK));
   TEST_ASSERT_EQUAL_UINT32(0, ram.prog_calls);
-  TEST_ASSERT_EQUAL_INT(1, write_at(BLOCK_SIZE - padded_size, SMALL_CHUNK));
+  TEST_ASSERT_TRUE(write_at(BLOCK_SIZE - padded_size, SMALL_CHUNK));
 }
 
 static void test_payload_sizes_that_fit(void) {

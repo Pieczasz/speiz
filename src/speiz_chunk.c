@@ -70,21 +70,22 @@ static uint32_t checksum(uint32_t payload_crc, const speiz_block_header_t *block
   return speiz_crc32c(payload_crc ^ block_header->crc, fields, (size_t)(end - fields));
 }
 
-int speiz_chunk_write(const speiz_flash_t *flash, const speiz_place_t *place, uint32_t off,
-                      speiz_chunk_header_t *header, uint8_t *payload) {
-  uint32_t payload_crc = speiz_crc32c(0, payload, header->payload_size);
+bool speiz_chunk_write(const speiz_flash_t *flash, const speiz_place_t *place, uint32_t off,
+                       speiz_chunk_header_t *header, uint8_t *payload) {
   uint8_t *fields = put_fields(payload, header, &place->block_header);
   uint8_t *start = fields - CRC_SIZE;
   uint32_t size = (uint32_t)(payload - start) + header->payload_size;
   uint32_t padded_size = size_on_flash(flash, size);
 
   if (padded_size > flash->block_size - off) {
-    return 0;
+    return false;
   }
-  put_le32(start, checksum(payload_crc, &place->block_header, fields, payload));
+  header->payload_crc = speiz_crc32c(0, payload, header->payload_size);
+  put_le32(start, checksum(header->payload_crc, &place->block_header, fields, payload));
   memset(start + size, ERASED_BYTE, padded_size - size);
   header->payload_off = off + (uint32_t)(payload - start);
-  return flash->prog(flash->ctx, place->block, off, start, padded_size) == 0 ? 1 : -1;
+  (void)flash->prog(flash->ctx, place->block, off, start, padded_size);
+  return true;
 }
 
 /* Returns how many bytes were read, 0 if nothing is left before `end`, or -1. */

@@ -313,8 +313,8 @@ static uint8_t first_byte_on_flash(uint32_t number) {
 
   without_effect.prog = ignore_prog;
   header.boot_id = log_.boot_id;
-  TEST_ASSERT_EQUAL_INT(
-      1, speiz_chunk_write(&without_effect, &log_.current, log_.write_off, &header, payload));
+  TEST_ASSERT_TRUE(
+      speiz_chunk_write(&without_effect, &log_.current, log_.write_off, &header, payload));
   return *(payload - (header.payload_off - log_.write_off));
 }
 
@@ -366,17 +366,10 @@ static void test_chunk_that_completes_the_first_one_of_a_block_costs_no_history(
 
 /* ---------------------------------------------------------------- read errors */
 
-static uint32_t lying_block;
-
-static int report_an_error(void *ctx, uint32_t block, uint32_t off, const void *buf, uint32_t len) {
-  int result = prog_only_if_erased(ctx, block, off, buf, len);
-  return block == lying_block ? -1 : result;
-}
-
-/* Everything can be written into this block, but the flash says that it failed. */
-static void report_errors_in_block(uint32_t block) {
-  lying_block = block;
-  flash.prog = report_an_error;
+/* The chunk is written, but reading it back fails. So it is saved again in the next block. */
+static void save_twice(uint32_t number) {
+  speiz_flash_ram_fail_read_after(&ram, 0);
+  save(number);
 }
 
 static void expect_every_read_error_is_reported(void) {
@@ -468,8 +461,9 @@ static void test_newest_block_stays_if_opening_has_missed_it(void) {
 static void test_reading_continues_after_a_read_error(void) {
   open_log();
   save_range(1, 5);
-  report_errors_in_block(0);
-  save_range(6, 12); /* chunk 6 is in block 0 and in block 1 */
+  save_twice(6);
+  TEST_ASSERT_EQUAL_UINT32(1, log_.current.block);
+  save_range(7, 12);
   read_all(&before);
 
   for (uint32_t reads = 0; !ram.read_error_armed; reads++) {
@@ -516,17 +510,6 @@ static void test_one_read_error_during_append_does_not_stop_saving(void) {
 }
 
 /* The chunk cannot be written into block 1, and then block 2 cannot be read. */
-static void test_failed_append_leaves_the_newest_block_alone(void) {
-  open_log();
-  save_range(1, 3);
-  log_.write_off = BLOCK_SIZE;
-  speiz_flash_ram_break_blocks(&ram, 1u << 1, SPEIZ_FLASH_RAM_PROG_FAILS_BEHIND_THE_START);
-  speiz_flash_ram_fail_read_after(&ram, 2);
-  TEST_ASSERT_EQUAL_INT(-1, append(4));
-  save(4);
-  EXPECT_CHUNKS(1, 2, 3, 4);
-}
-
 /* ---------------------------------------------------------------- broken blocks */
 
 static const speiz_flash_ram_fault_t FAULTS[] = {
@@ -612,7 +595,7 @@ static void test_read_error_behind_two_broken_blocks_does_not_stop_saving(void) 
       if (!saved) {
         save(2);
       }
-      TEST_ASSERT_EQUAL_UINT32(2, newest_chunk());
+      EXPECT_CHUNKS(1, 2);
     }
   }
 }
@@ -711,6 +694,34 @@ static void test_write_protected_flash_is_noticed(void) {
   }
 }
 
+/* The older chunk looked erased when the log was opened, and the flash cannot be written now. */
+static void test_older_chunk_in_the_same_place_does_not_count_as_saved(void) {
+  open_log();
+  save(1);
+  log_.current.off = SPEIZ_BLOCK_HEADER_SIZE;
+  log_.write_off = SPEIZ_BLOCK_HEADER_SIZE;
+  flash.prog = ignore_prog;
+  TEST_ASSERT_EQUAL_UINT32(payload_size_of(1), payload_size_of(61));
+  TEST_ASSERT_EQUAL_INT(-1, append(61));
+  EXPECT_CHUNKS(1);
+}
+
+static int prog_and_report_an_error(void *ctx, uint32_t block, uint32_t off, const void *buf,
+                                    uint32_t len) {
+  prog_only_if_erased(ctx, block, off, buf, len);
+  return SPEIZ_FLASH_RAM_ERROR;
+}
+
+/* For example because the driver does not wait long enough. */
+static void test_chunk_that_can_be_read_is_saved_even_if_the_flash_reports_an_error(void) {
+  open_log();
+  save(1);
+  flash.prog = prog_and_report_an_error;
+  save_range(2, 3);
+  TEST_ASSERT_EQUAL_UINT32(0, log_.current.block);
+  EXPECT_CHUNKS(1, 2, 3);
+}
+
 static uint32_t bytes_really_erased;
 
 static int erase_only_the_start(void *ctx, uint32_t block) {
@@ -754,7 +765,7 @@ static void test_block_that_cannot_be_erased_keeps_its_chunks(void) {
 static void test_number_of_a_failed_block_is_not_used_again(void) {
   open_log();
   save(1);
-  report_errors_in_block(1);
+  speiz_flash_ram_break_blocks(&ram, 1u << 1, SPEIZ_FLASH_RAM_PROG_FAILS_BEHIND_THE_START);
   save_in_new_block(2);
   TEST_ASSERT_EQUAL_UINT32(2, log_.current.block);
   TEST_ASSERT_EQUAL_UINT32(3, log_.current.block_header.block_seq);
@@ -767,8 +778,7 @@ static void test_chunk_saved_twice_is_read_once(void) {
   open_log();
   save(1);
   open_log();
-  report_errors_in_block(0);
-  save(2);
+  save_twice(2);
   TEST_ASSERT_EQUAL_UINT32(1, log_.current.block);
   EXPECT_CHUNKS(1, 2);
   TEST_ASSERT_EQUAL_UINT32(2, after.boot[1]);
@@ -858,7 +868,6 @@ int main(void) {
   RUN_TEST(test_newest_block_stays_if_opening_has_missed_it);
   RUN_TEST(test_reading_continues_after_a_read_error);
   RUN_TEST(test_one_read_error_during_append_does_not_stop_saving);
-  RUN_TEST(test_failed_append_leaves_the_newest_block_alone);
 
   RUN_TEST(test_two_good_blocks_are_enough_to_keep_saving);
   RUN_TEST(test_restart_between_two_broken_blocks_does_not_stop_saving);
@@ -867,6 +876,8 @@ int main(void) {
   RUN_TEST(test_failing_writes_lose_only_the_oldest_blocks);
   RUN_TEST(test_newest_block_stays_if_all_others_are_broken);
   RUN_TEST(test_write_protected_flash_is_noticed);
+  RUN_TEST(test_older_chunk_in_the_same_place_does_not_count_as_saved);
+  RUN_TEST(test_chunk_that_can_be_read_is_saved_even_if_the_flash_reports_an_error);
   RUN_TEST(test_chunks_left_behind_by_a_bad_erase_are_never_read);
   RUN_TEST(test_block_that_cannot_be_erased_keeps_its_chunks);
   RUN_TEST(test_number_of_a_failed_block_is_not_used_again);

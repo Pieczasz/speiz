@@ -17,7 +17,7 @@ const char *speiz_version(void);
 
 #define SPEIZ_MIN_BLOCK_SIZE 128u
 
-/* The functions return 0 on success. If prog or erase fails, speiz tries another block. */
+/* The functions return 0 on success. If a block cannot be written, speiz tries another one. */
 typedef struct speiz_flash {
   void *ctx;            /* handed to every call, for your own use */
   uint32_t block_size;  /* a power of two, and at least SPEIZ_MIN_BLOCK_SIZE bytes */
