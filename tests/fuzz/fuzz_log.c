@@ -104,7 +104,7 @@ static bool append(uint8_t size, uint8_t series) {
   }
   chunks[number] = (chunk_t){.size = payload_size, .series = series};
   chunks[number].saved = speiz_log_append(&log_, &header, chunk) == 0;
-  chunks[number].block = log_.ring.newest.block;
+  chunks[number].block = log_.newest.block;
   if (chunks[number].saved) {
     newest_end = number + 1;
   }

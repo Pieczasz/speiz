@@ -33,12 +33,11 @@ Each file only uses files above it. Read the `.h` first, then the `.c`, then the
 | 3 | `speiz_crc32c` | Checksum, notices damaged data |
 | 4 | `speiz_block` | The header at the start of a block |
 | 5 | `speiz_chunk` | The header of a chunk, and finding the next valid chunk |
-| 6 | `speiz_ring` | Which block is the newest, and which one is erased next |
-| 7 | `speiz_log` | Puts it together: open, append, read |
+| 6 | `speiz_log` | Puts it together: open, append, read, and which block is erased next |
 | | **Compression** | |
-| 8 | `speiz_bits` | Writes and reads single bits |
-| 9 | `speiz_rlgr` | Stores small numbers in few bits |
-| 10 | `speiz_codec` | Turns samples into small numbers, and those into a payload |
+| 7 | `speiz_bits` | Writes and reads single bits |
+| 8 | `speiz_rlgr` | Stores small numbers in few bits |
+| 9 | `speiz_codec` | Turns samples into small numbers, and those into a payload |
 
 Storage and compression do not know each other. The public API will connect them.
 
@@ -52,13 +51,13 @@ times only the change of the step. Sensors change slowly, so these are mostly 0 
 **A chunk is saved** (`speiz_log_append`).
 
 1. The header is written in front of the payload, with a checksum over both.
-2. If the chunk does not fit in the block, `speiz_ring_advance` erases the oldest block and starts
-   it again.
+2. If the chunk does not fit in the block, `start_block` erases the oldest block and starts it
+   again.
 3. The chunk is written and then searched like a reader would do it. Only if it is found, it counts
    as saved. If not, the next block is tried.
 
-**The device starts** (`speiz_log_open`). `speiz_ring_scan` finds the block with the highest number.
-Then all its chunks are read, and writing continues behind them.
+**The device starts** (`speiz_log_open`). The block with the highest number is searched. Then all its
+chunks are read, and writing continues behind them.
 
 **Data is read** (`speiz_log_next`). Blocks in the order of their numbers, and in each block one
 chunk after the other.

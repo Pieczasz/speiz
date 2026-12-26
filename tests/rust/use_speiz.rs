@@ -7,8 +7,8 @@ const BLOCK_COUNT: usize = 2;
 
 type Chip = [[u8; BLOCK_SIZE]; BLOCK_COUNT];
 
-/// Only C looks inside a speiz_ring_t. It is smaller than this.
-type Ring = [u64; 16];
+/// Only C looks inside a speiz_log_t. It is smaller than this.
+type Log = [u64; 16];
 
 #[repr(C)]
 struct Flash {
@@ -21,9 +21,21 @@ struct Flash {
     erase: extern "C" fn(*mut c_void, u32) -> c_int,
 }
 
+#[repr(C)]
+#[derive(Default)]
+struct ChunkHeader {
+    first_time: u64,
+    boot_id: u32,
+    payload_size: u16,
+    series: u8,
+    second_try: bool,
+    payload_crc: u32,
+    payload_off: u32,
+}
+
 extern "C" {
-    fn speiz_ring_scan(ring: *mut Ring, flash: *const Flash) -> c_int;
-    fn speiz_ring_advance(ring: *mut Ring, boot_id: u32, first_time: u64, schema_hash: u32) -> c_int;
+    fn speiz_log_open(log: *mut Log, flash: *const Flash, schema_hash: u32) -> c_int;
+    fn speiz_log_append(log: *mut Log, header: *mut ChunkHeader, chunk: *mut u8) -> c_int;
 }
 
 extern "C" fn read(ctx: *mut c_void, block: u32, off: u32, buf: *mut c_void, len: u32) -> c_int {
@@ -58,12 +70,18 @@ fn main() {
         erase,
     };
 
-    let mut ring: Ring = [0; 16];
-    assert_eq!(unsafe { speiz_ring_scan(&mut ring, &flash) }, 0);
-    assert_eq!(unsafe { speiz_ring_advance(&mut ring, 1, 0x1122334455667788, 0) }, 0);
+    let mut log: Log = [0; 16];
+    let mut chunk = *b"18 free bytes herehello";
+    let mut header = ChunkHeader {
+        first_time: 0x1122334455667788,
+        payload_size: 5,
+        ..Default::default()
+    };
+    assert_eq!(unsafe { speiz_log_open(&mut log, &flash, 0) }, 0);
+    assert_eq!(unsafe { speiz_log_append(&mut log, &mut header, chunk.as_mut_ptr()) }, 0);
 
     assert_eq!(&chip[0][..2], b"SP");
     assert_eq!(chip[0][16..24], 0x1122334455667788u64.to_le_bytes());
-    assert_eq!(chip[0][32..], [0xFF; BLOCK_SIZE - 32]);
+    assert!(chip[0].windows(5).any(|bytes| bytes == b"hello"));
     assert_eq!(chip[1], [0; BLOCK_SIZE]);
 }
