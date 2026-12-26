@@ -898,6 +898,30 @@ static void test_chunk_saved_twice_after_a_restart_is_read_once(void) {
   TEST_ASSERT_EQUAL_UINT32(2, boots[1]);
 }
 
+static int report_an_error_for_chunks_in_block_0(void *ctx, uint32_t block, uint32_t off,
+                                                 const void *buf, uint32_t len) {
+  int result = ram_prog(ctx, block, off, buf, len);
+  return block == 0 && off >= SPEIZ_BLOCK_HEADER_SIZE ? -1 : result;
+}
+
+/* Block 0 holds a readable copy, too, but its write was reported as failed. */
+static void test_opening_protects_the_newest_copy_of_a_chunk(void) {
+  open_log();
+  ram_prog = flash.prog;
+  flash.prog = report_an_error_for_chunks_in_block_0;
+  append_ok(1, 1);
+  flash.prog = ram_prog;
+
+  /* Another series list needs a new block, and the power fails right after its header. */
+  TEST_ASSERT_EQUAL_INT(0, speiz_log_open(&log_, &flash, 1));
+  speiz_flash_ram_cut_power_after(&ram, 1 + SPEIZ_BLOCK_HEADER_SIZE / flash.prog_size);
+  TEST_ASSERT_EQUAL_INT(-1, append(2));
+  speiz_flash_ram_power_on(&ram);
+  open_log();
+  TEST_ASSERT_EQUAL_UINT32(2, log_.ring.newest.block);
+  TEST_ASSERT_EQUAL_UINT32(1, log_.ring.protected_block);
+}
+
 static int (*ram_erase)(void *ctx, uint32_t block);
 static uint32_t block_being_erased;
 
@@ -1124,6 +1148,7 @@ int main(void) {
   RUN_TEST(test_equal_chunks_around_a_broken_block_are_all_read);
   RUN_TEST(test_only_the_same_chunk_counts_as_a_second_copy);
   RUN_TEST(test_chunk_saved_twice_after_a_restart_is_read_once);
+  RUN_TEST(test_opening_protects_the_newest_copy_of_a_chunk);
   RUN_TEST(test_many_torn_writes_in_a_row_lose_no_saved_chunk);
   RUN_TEST(test_chunks_left_behind_by_a_bad_erase_are_never_read);
   RUN_TEST(test_block_that_cannot_be_erased_keeps_its_chunks);

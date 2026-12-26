@@ -30,15 +30,20 @@ static int resume(speiz_log_t *log) {
   return found;
 }
 
-/* The newest block is empty if the power failed during its first chunk. */
+/* The newest block is empty if the power failed during its first chunk. Second copies count here,
+ * but speiz_log_next hides them. */
 static int find_protected_block(speiz_log_t *log) {
   speiz_log_cursor_t cursor = speiz_log_begin(log);
-  speiz_chunk_header_t chunk;
   int found;
 
-  while ((found = speiz_log_next(log, &cursor, &chunk)) == 1) {
-    protect(&log->ring, cursor.place.block);
-    cursor.place.off = log->ring.flash->block_size; /* skip the rest of the block */
+  while ((found = speiz_ring_next_block(&log->ring, &cursor.place)) == 1) {
+    found = speiz_chunk_find(log->ring.flash, &cursor.place, &cursor.last);
+    if (found == -1) {
+      return -1;
+    }
+    if (found == 1) {
+      protect(&log->ring, cursor.place.block);
+    }
   }
   return found;
 }
