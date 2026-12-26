@@ -7,6 +7,8 @@ flash, until the device can upload it. No heap, no operating system, a few kilob
 in a ring of flash blocks and read back after a power cut, also when a flash block wears out. The
 public API comes next.
 
+To read the code, start with [`docs/how-it-works.md`](docs/how-it-works.md).
+
 ## Who it is for
 
 Battery-powered or remote devices that take readings every few seconds or minutes, are often
@@ -16,6 +18,7 @@ Good to know before you plan around it:
 
 - Samples that are still being collected in RAM are lost when the power fails. Only samples that
   were written to flash are safe.
+- When the flash is full, the oldest block is erased, even if its data was never uploaded.
 - Everything has been tested in simulation only, not yet on a real chip.
 - It is not meant for very fast recording: erasing a flash block pauses saving.
 - It works from C, C++ and Rust. Compile the `.c` files as C. C++ includes `speiz.h`, and Rust
@@ -23,10 +26,10 @@ Good to know before you plan around it:
 - Values are 32-bit integers. Store 21.57 °C as 2157.
 - There is room for 127 series, numbered from 0 to 126.
 - The size of a flash block must be a power of two. Once there is data on the flash, keep all flash
-  settings and the start address. speiz refuses to open flash that was written with another
-  `block_size` or `prog_size`, but it cannot notice the rest.
-- Until version 1.0 the format on flash can change at any time. Then speiz refuses to open older data,
-  and the flash has to be erased.
+  settings and the start address. speiz usually notices another `block_size` or `prog_size` and
+  refuses to open, but it cannot notice the rest.
+- Until version 1.0 the format on flash can change at any time. Then speiz refuses to open older
+  data, and the flash has to be erased.
 - The checksums catch accidents, not tampering. Anyone who can reach the flash can read and change
   the data.
 
@@ -50,14 +53,18 @@ make help
 
 Needs `gcc` or `clang`, GNU `make`, `clang-format` and `clang-tidy`. `make test-cpp` needs a C++
 compiler (`gcc-c++` on Fedora, `g++` on Debian and Ubuntu), `make test-rust` needs `rustc`.
-`make size` also needs the Arm toolchain. Some of it is in extra packages:
+`make size` and `make test-m0` need the Arm toolchain, and `make test-m0` also needs QEMU:
 
 ```sh
-sudo dnf install libasan libubsan                                   # Fedora, for make test
-sudo dnf install arm-none-eabi-gcc-cs arm-none-eabi-newlib          # Fedora
-sudo dnf install qemu-system-arm-core                               # Fedora, for make test-m0
-sudo dnf install clang compiler-rt                                  # Fedora, for make fuzz
-sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi          # Debian, Ubuntu
+# Fedora
+sudo dnf install libasan libubsan clang-tools-extra                 # test, format, lint
+sudo dnf install arm-none-eabi-gcc-cs arm-none-eabi-newlib          # size, test-m0
+sudo dnf install qemu-system-arm-core                               # test-m0
+sudo dnf install clang compiler-rt                                  # fuzz
+
+# Debian, Ubuntu
+sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi          # size, test-m0
+sudo apt install qemu-system-arm                                    # test-m0
 ```
 
 ## Layout
@@ -68,10 +75,11 @@ sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi          # Debian, Ub
 | `src/` | The library. Every `.c` file here is built into `libspeiz.a` and counted against the size budget |
 | `port/` | A fake flash in RAM, and start-up code for the simulated board. Only used by the tests |
 | `tests/test_*.c` | One Unity test program per file; `make test` finds them by name |
+| `tests/cpp/`, `tests/rust/` | One small program each that uses speiz from C++ and from Rust |
 | `tests/fuzz/` | Programs that let libFuzzer look for inputs that break speiz |
-| `tests/unity/` | Unity 2.7.0, vendored (MIT) |
+| `tests/unity/` | A copy of Unity 2.7.0, the test framework (MIT) |
 | `tools/` | Scripts for development |
-| [`docs/how-it-works.md`](docs/how-it-works.md) | **Start here to read the code:** the order of the files, and why it works this way |
+| [`docs/how-it-works.md`](docs/how-it-works.md) | How speiz works, and in which order to read the files |
 | [`docs/format.md`](docs/format.md) | Everything that speiz writes to flash, for programs that read it themselves |
 | `docs/ideas/` | Ways to make speiz faster later |
 | `examples/` | Still empty |
