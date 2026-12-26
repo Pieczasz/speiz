@@ -11,13 +11,6 @@
 #define SPEIZ_CHUNK_MAX_RESTARTS 127u
 #define SPEIZ_CHUNK_MAX_SERIES 127u
 
-/* Where a chunk is, and the header of the block around it. */
-typedef struct speiz_place {
-  speiz_block_header_t block_header;
-  uint32_t block;
-  uint32_t off;
-} speiz_place_t;
-
 typedef struct speiz_chunk_header {
   uint64_t first_time;
   uint32_t boot_id; /* at most SPEIZ_CHUNK_MAX_RESTARTS more than the one of the block */

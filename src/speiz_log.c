@@ -69,10 +69,6 @@ int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema
   return found;
 }
 
-static uint32_t block_after(const speiz_flash_t *flash, uint32_t block) {
-  return block + 1 < flash->block_count ? block + 1 : 0;
-}
-
 /* Erases the block after `place`, but never the newest one. If that fails, there is no room in it.
  * Returns false, and erases nothing, if reading fails. */
 static bool start_next_block(speiz_log_t *log, speiz_place_t *place, uint64_t first_time) {
@@ -80,9 +76,9 @@ static bool start_next_block(speiz_log_t *log, speiz_place_t *place, uint64_t fi
   speiz_block_header_t *header = &place->block_header;
 
   place->off = SPEIZ_BLOCK_HEADER_SIZE;
-  place->block = block_after(flash, place->block);
+  place->block = speiz_block_after(flash, place->block);
   if (place->block == log->newest.block) {
-    place->block = block_after(flash, place->block);
+    place->block = speiz_block_after(flash, place->block);
   }
   if (speiz_block_header_read(flash, place->block, header) == -1) {
     return false;
@@ -159,38 +155,13 @@ speiz_log_cursor_t speiz_log_begin(const speiz_log_t *log) {
   return (speiz_log_cursor_t){.place.off = log->flash->block_size};
 }
 
-/* Moves `place` to the block with the next higher number. Returns 1, 0 if there is none, or -1. */
-static int next_block(const speiz_flash_t *flash, speiz_place_t *place) {
-  speiz_place_t next = {.block_header.block_seq = UINT32_MAX};
-  uint32_t seq = place->block_header.block_seq;
-  uint32_t block = place->block;
-
-  do {
-    speiz_block_header_t header;
-    block = block_after(flash, block);
-    int found = speiz_block_header_read(flash, block, &header);
-    if (found == -1) {
-      return -1;
-    }
-    if (found == 1 && header.block_seq > seq && header.block_seq < next.block_header.block_seq) {
-      next = (speiz_place_t){header, block, SPEIZ_BLOCK_HEADER_SIZE};
-    }
-  } while (block != place->block && next.block_header.block_seq != seq + 1);
-
-  if (next.block_header.block_seq == UINT32_MAX) {
-    return 0;
-  }
-  *place = next;
-  return 1;
-}
-
 /* Like speiz_chunk_find, but goes on in the next block. */
 static int next_chunk(const speiz_flash_t *flash, speiz_place_t *place,
                       speiz_chunk_header_t *header) {
   int found;
 
   while ((found = speiz_chunk_find(flash, place, header)) == 0) {
-    found = next_block(flash, place);
+    found = speiz_block_next(flash, place);
     if (found != 1) {
       return found;
     }

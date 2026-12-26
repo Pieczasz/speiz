@@ -16,6 +16,10 @@ enum {
   OFFSET_CRC = 28,
 };
 
+uint32_t speiz_block_after(const speiz_flash_t *flash, uint32_t block) {
+  return block + 1 < flash->block_count ? block + 1 : 0;
+}
+
 int speiz_block_header_write(const speiz_flash_t *flash, uint32_t block,
                              const speiz_block_header_t *header) {
   uint8_t bytes[SPEIZ_BLOCK_HEADER_SIZE];
@@ -55,5 +59,35 @@ int speiz_block_header_read(const speiz_flash_t *flash, uint32_t block,
   header->first_time = get_le64(bytes + OFFSET_FIRST_TIME);
   header->schema_hash = GET_LE32(bytes + OFFSET_SCHEMA_HASH);
   header->crc = GET_LE32(bytes + OFFSET_CRC);
+  return 1;
+}
+
+int speiz_block_next(const speiz_flash_t *flash, speiz_place_t *place) {
+  uint32_t seq = place->block_header.block_seq;
+  uint32_t next_seq = UINT32_MAX;
+  uint32_t next = place->block;
+  uint32_t block = place->block;
+
+  do {
+    speiz_block_header_t header;
+    block = speiz_block_after(flash, block);
+    int found = speiz_block_header_read(flash, block, &header);
+    if (found == -1) {
+      return -1;
+    }
+    if (found == 1 && header.block_seq > seq && header.block_seq < next_seq) {
+      next_seq = header.block_seq;
+      next = block;
+    }
+  } while (block != place->block && next_seq != seq + 1);
+
+  if (next_seq == UINT32_MAX) {
+    return 0;
+  }
+  if (speiz_block_header_read(flash, next, &place->block_header) != 1) {
+    return -1;
+  }
+  place->block = next;
+  place->off = SPEIZ_BLOCK_HEADER_SIZE;
   return 1;
 }
