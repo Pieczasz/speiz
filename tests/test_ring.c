@@ -365,8 +365,9 @@ static void test_reading_ends_even_if_every_number_is_newer_than_another(void) {
 }
 
 static void test_reading_continues_after_a_read_error_in_a_header(void) {
+  const uint32_t reads = BLOCK_COUNT + 1; /* the header of the next block is read twice */
   scan_and_advance(BLOCK_COUNT + 2);
-  for (uint32_t failing = 0; failing < BLOCK_COUNT; failing++) {
+  for (uint32_t failing = 0; failing < reads; failing++) {
     speiz_place_t place = before_oldest_block();
     speiz_place_t before = place;
     speiz_flash_ram_fail_read_after(&ram, failing);

@@ -108,10 +108,9 @@ int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t first_time
 /* Newer blocks are not always next to each other, because some blocks are skipped. */
 int speiz_ring_next_block(const speiz_ring_t *ring, speiz_place_t *place) {
   const speiz_flash_t *flash = ring->flash;
-  const uint32_t too_far = numbers_between(place->block_header.block_seq, ring->next_seq);
-  speiz_place_t next = {.off = SPEIZ_BLOCK_HEADER_SIZE};
-  uint32_t smallest_gap = too_far;
+  uint32_t smallest_gap = numbers_between(place->block_header.block_seq, ring->next_seq);
   uint32_t block = place->block;
+  uint32_t next = SPEIZ_RING_NO_BLOCK;
 
   for (uint32_t i = 0; i < flash->block_count && smallest_gap > 0; i++) {
     speiz_block_header_t header;
@@ -127,13 +126,16 @@ int speiz_ring_next_block(const speiz_ring_t *ring, speiz_place_t *place) {
     uint32_t gap = numbers_between(place->block_header.block_seq, header.block_seq);
     if (gap < smallest_gap) {
       smallest_gap = gap;
-      next.block = block;
-      next.block_header = header;
+      next = block;
     }
   }
-  if (smallest_gap == too_far) {
+  if (next == SPEIZ_RING_NO_BLOCK) {
     return 0;
   }
-  *place = next;
+  if (speiz_block_header_read(flash, next, &place->block_header) != SPEIZ_BLOCK_VALID) {
+    return -1;
+  }
+  place->block = next;
+  place->off = SPEIZ_BLOCK_HEADER_SIZE;
   return 1;
 }
