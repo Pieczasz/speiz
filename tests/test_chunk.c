@@ -7,9 +7,9 @@
 
 #include <string.h>
 
-#define BLOCK_SIZE 256u
+#define BLOCK_SIZE 512u
 #define BLOCK_COUNT 2u
-#define PAYLOAD_SIZE 200u
+#define PAYLOAD_SIZE 300u
 #define HEADER_SIZE 10u
 #define SIZE (HEADER_SIZE + PAYLOAD_SIZE)
 #define OFFSET 32u
@@ -40,7 +40,7 @@ static const speiz_chunk_header_t SMALL_CHUNK = {
 void setUp(void) {
   speiz_flash_ram_init(&ram, &flash, memory, BLOCK_SIZE, BLOCK_COUNT, 1);
   for (uint32_t i = 0; i < PAYLOAD_SIZE; i++) {
-    payload[i] = (uint8_t)i;
+    payload[i] = (uint8_t)(i % 251); /* never 0xFF, which looks erased */
   }
   place = (speiz_place_t){.block_header = BLOCK_HEADER};
 }
@@ -61,7 +61,7 @@ static void test_every_field_is_written_at_its_offset(void) {
   const uint8_t expected[HEADER_SIZE - 4] = {
       0xA1,       /* series, and restarts follow */
       0xE5,       /* second try, restarts */
-      0x81, 0x48, /* payload size: 1 * 128 + 72 */
+      0x82, 0x2C, /* payload size: 2 * 128 + 44 */
       0xCE, 0x10, /* 5000 after the block, stored as 10000: 78 * 128 + 16 */
   };
   write_example();

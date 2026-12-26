@@ -150,6 +150,27 @@ static void test_blocks_are_read_in_the_order_of_their_numbers(void) {
   }
 }
 
+static void test_large_block_and_boot_numbers_work(void) {
+  const uint32_t numbers[] = {UINT16_MAX, INT32_MAX};
+  for (uint32_t i = 0; i < 2; i++) {
+    setUp();
+    open_log();
+    log_.next_seq = numbers[i] - 1;
+    log_.boot_id = numbers[i];
+    save_range(1, 20);
+    read_all(&before);
+    TEST_ASSERT_EQUAL_UINT32(BLOCK_COUNT, before.blocks);
+    TEST_ASSERT_GREATER_THAN_UINT32(numbers[i], log_.current.block_header.block_seq);
+
+    open_log();
+    TEST_ASSERT_EQUAL_UINT32(log_.current.block, log_.newest_block);
+    expect_chunks(before.number, before.chunks);
+    save(21);
+    TEST_ASSERT_EQUAL_UINT32(21, newest_chunk());
+    TEST_ASSERT_EQUAL_UINT32(numbers[i] + 1, after.boot[after.chunks - 1]);
+  }
+}
+
 static void expect_refused(uint32_t block_size, uint32_t block_count, uint16_t prog_size) {
   speiz_flash_t bad = flash;
   bad.block_size = block_size;
@@ -173,6 +194,60 @@ static void test_smallest_flash_settings_work(void) {
   open_log();
   save_range(1, 20);
   TEST_ASSERT_EQUAL_UINT32(20, newest_chunk());
+}
+
+#define LARGE_BLOCK_SIZE (128u * 1024)
+#define KEPT 128u
+
+/* A chip that keeps only the first and the last 128 bytes of each block, because a whole block does
+ * not fit in RAM. The rest reads as damaged. */
+static uint8_t *kept_byte(uint32_t block, uint32_t off) {
+  bool is_kept = off < KEPT || off >= LARGE_BLOCK_SIZE - KEPT;
+  return is_kept ? &memory[block * BLOCK_SIZE + off % BLOCK_SIZE] : NULL;
+}
+
+static int read_large_block(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t len) {
+  uint8_t *bytes = buf;
+  (void)ctx;
+  for (uint32_t i = 0; i < len; i++) {
+    const uint8_t *byte = kept_byte(block, off + i);
+    bytes[i] = byte != NULL ? *byte : 0;
+  }
+  return 0;
+}
+
+static int prog_large_block(void *ctx, uint32_t block, uint32_t off, const void *buf,
+                            uint32_t len) {
+  (void)ctx;
+  TEST_ASSERT_NOT_NULL(kept_byte(block, off));
+  TEST_ASSERT_NOT_NULL(kept_byte(block, off + len - 1));
+  memcpy(kept_byte(block, off), buf, len);
+  return 0;
+}
+
+static int erase_large_block(void *ctx, uint32_t block) {
+  (void)ctx;
+  memset(memory + block * BLOCK_SIZE, 0xFF, BLOCK_SIZE);
+  return 0;
+}
+
+/* The STM32F4 has blocks of this size. */
+static void test_blocks_of_128_kb_work(void) {
+  const uint32_t blocks[] = {0, 0, 0, 1};
+
+  flash.block_size = LARGE_BLOCK_SIZE;
+  flash.read = read_large_block;
+  flash.prog = prog_large_block;
+  flash.erase = erase_large_block;
+  open_log();
+  save(1);
+  open_log();
+  TEST_ASSERT_EQUAL_UINT32(LARGE_BLOCK_SIZE - KEPT, log_.write_off);
+  save(2);
+  open_log();
+  save_range(3, 4);
+  EXPECT_CHUNKS(1, 2, 3, 4);
+  TEST_ASSERT_EQUAL_UINT32_ARRAY(blocks, after.block, 4);
 }
 
 static void test_flash_written_with_other_settings_is_left_alone(void) {
@@ -348,8 +423,10 @@ int main(void) {
   RUN_TEST(test_every_time_comes_back_exactly);
   RUN_TEST(test_block_header_tells_when_the_block_was_started);
   RUN_TEST(test_blocks_are_read_in_the_order_of_their_numbers);
+  RUN_TEST(test_large_block_and_boot_numbers_work);
   RUN_TEST(test_unusable_flash_settings_are_refused);
   RUN_TEST(test_smallest_flash_settings_work);
+  RUN_TEST(test_blocks_of_128_kb_work);
   RUN_TEST(test_flash_written_with_other_settings_is_left_alone);
   RUN_TEST(test_one_block_with_other_settings_is_enough_to_refuse_the_flash);
   RUN_TEST(test_restarting_continues_the_same_block);
