@@ -38,9 +38,8 @@ static uint32_t finish_crc(uint32_t payload_crc, const speiz_block_header_t *blo
   return speiz_crc32c(payload_crc ^ block_header->crc, first, (size_t)(end - first));
 }
 
-uint8_t *speiz_chunk_seal(uint8_t *chunk, const speiz_chunk_header_t *header,
+uint8_t *speiz_chunk_seal(uint8_t *payload, const speiz_chunk_header_t *header,
                           const speiz_block_header_t *block_header) {
-  uint8_t *payload = chunk + SPEIZ_CHUNK_MAX_HEADER_SIZE;
   uint32_t payload_crc = speiz_crc32c(0, payload, header->payload_size);
 
   uint8_t *start =

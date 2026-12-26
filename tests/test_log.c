@@ -364,7 +364,7 @@ static uint8_t first_byte_on_flash(uint32_t number) {
   const speiz_block_header_t *block_header = &log_.ring.newest.block_header;
   speiz_chunk_header_t header = make_chunk(number, chunk);
   header.boot_id = log_.boot_id;
-  return *speiz_chunk_seal(chunk, &header, block_header);
+  return *speiz_chunk_seal(chunk + SPEIZ_CHUNK_MAX_HEADER_SIZE, &header, block_header);
 }
 
 /* Only the last byte of the first chunk is missing, and the second one happens to start with it. So
@@ -719,7 +719,8 @@ static void test_boots_are_counted_across_blocks(void) {
 
 static void write_chunk(const speiz_chunk_header_t *header) {
   uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + 4] = {0};
-  const uint8_t *start = speiz_chunk_seal(chunk, header, &log_.ring.newest.block_header);
+  const uint8_t *start =
+      speiz_chunk_seal(chunk + SPEIZ_CHUNK_MAX_HEADER_SIZE, header, &log_.ring.newest.block_header);
   uint32_t size = (uint32_t)(chunk + sizeof chunk - start);
   TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, log_.ring.newest.block, log_.write_off, start,
                                       speiz_chunk_size_on_flash(&flash, size)));

@@ -33,9 +33,9 @@ uint32_t speiz_chunk_size_on_flash(const speiz_flash_t *flash, uint32_t size);
 bool speiz_chunk_fits(const speiz_flash_t *flash, uint32_t header_size, uint32_t payload_size,
                       uint32_t space);
 
-/* `chunk` is SPEIZ_CHUNK_MAX_HEADER_SIZE free bytes, then the payload. The header is written right
- * in front of the payload. Returns where it starts. */
-uint8_t *speiz_chunk_seal(uint8_t *chunk, const speiz_chunk_header_t *header,
+/* Writes the header right in front of `payload`, where SPEIZ_CHUNK_MAX_HEADER_SIZE bytes are free.
+ * Returns where it starts. */
+uint8_t *speiz_chunk_seal(uint8_t *payload, const speiz_chunk_header_t *header,
                           const speiz_block_header_t *block_header);
 
 /* Moves `place` behind the next valid chunk. Returns 1, 0 if there is none and `place` is where the

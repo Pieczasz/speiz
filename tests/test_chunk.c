@@ -39,7 +39,7 @@ void setUp(void) {
   for (uint32_t i = 0; i < PAYLOAD_SIZE; i++) {
     payload[i] = (uint8_t)i;
   }
-  chunk = speiz_chunk_seal(buffer, &EXAMPLE, &BLOCK_HEADER);
+  chunk = speiz_chunk_seal(payload, &EXAMPLE, &BLOCK_HEADER);
   place = (speiz_place_t){.block_header = BLOCK_HEADER};
 }
 void tearDown(void) {}
@@ -84,7 +84,7 @@ static void check_header_size(uint64_t time_since_block, uint16_t payload_size, 
                                        .boot_id = BLOCK_HEADER.boot_id,
                                        .payload_size = payload_size};
   setUp();
-  chunk = speiz_chunk_seal(buffer, &header, &BLOCK_HEADER);
+  chunk = speiz_chunk_seal(payload, &header, &BLOCK_HEADER);
   TEST_ASSERT_EQUAL_UINT32(expected, payload - chunk);
 
   flash.prog(flash.ctx, 0, OFFSET, chunk, expected + payload_size);
@@ -164,7 +164,7 @@ static void test_chunk_is_found_behind_damage_anywhere(void) {
   const speiz_chunk_header_t header = {
       .first_time = 1001, .boot_id = BLOCK_HEADER.boot_id, .payload_size = 32 - 8};
   const uint32_t off = OFFSET + 64;
-  chunk = speiz_chunk_seal(buffer, &header, &BLOCK_HEADER);
+  chunk = speiz_chunk_seal(payload, &header, &BLOCK_HEADER);
   flash.prog(flash.ctx, 0, off, chunk, 32);
 
   for (uint32_t damaged = OFFSET; damaged < off; damaged++) {

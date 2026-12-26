@@ -91,7 +91,7 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
 
   while (log->failed_blocks < SPEIZ_LOG_MAX_FAILED_BLOCKS) {
     header->second_try = log->write_failed;
-    const uint8_t *start = speiz_chunk_seal(chunk, header, &log->ring.newest.block_header);
+    const uint8_t *start = speiz_chunk_seal(payload, header, &log->ring.newest.block_header);
     uint32_t header_size = (uint32_t)(payload - start);
     uint32_t size = speiz_chunk_size_on_flash(flash, header_size + header->payload_size);
 
