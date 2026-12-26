@@ -40,10 +40,12 @@ static inline uint8_t *put_varint_before(uint8_t *end, uint64_t number) {
 /* Returns the start of the next field. */
 static inline const uint8_t *get_varint(const uint8_t *p, uint32_t max_size, uint64_t *number) {
   *number = 0;
-  while (max_size > 0) {
+  for (uint32_t i = 0; i < max_size; i++) {
     uint8_t byte = *p++;
     *number = (*number << 7) | (byte & 0x7Fu);
-    max_size = byte > 0x7F ? max_size - 1 : 0;
+    if (byte <= 0x7F) {
+      break;
+    }
   }
   return p;
 }
