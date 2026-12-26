@@ -83,14 +83,12 @@ static int read_payload_crc(const speiz_flash_t *flash, uint32_t block,
   return size;
 }
 
-/* Returns 1 if there is a valid chunk, 0 if not, -1 if the flash cannot be read. */
-static int check(const speiz_flash_t *flash, const speiz_place_t *place,
-                 speiz_chunk_header_t *header) {
+/* Moves `place` behind the chunk that starts there. Returns 1, 0 if it is not valid, or -1. */
+static int check(const speiz_flash_t *flash, speiz_place_t *place, speiz_chunk_header_t *header) {
   uint8_t bytes[PART_SIZE] = {0};
 
-  int size = read_part(flash, place->block, place->off, flash->block_size, bytes);
-  if (size <= 0) {
-    return size;
+  if (read_part(flash, place->block, place->off, flash->block_size, bytes) < 0) {
+    return -1;
   }
 
   uint64_t payload_size;
@@ -114,7 +112,11 @@ static int check(const speiz_flash_t *flash, const speiz_place_t *place,
     return -1;
   }
   uint32_t crc = finish_crc(header->payload_crc, &place->block_header, bytes + OFFSET_SERIES, end);
-  return crc == GET_LE32(bytes + OFFSET_CRC);
+  if (crc != GET_LE32(bytes + OFFSET_CRC)) {
+    return 0;
+  }
+  place->off = speiz_chunk_size_on_flash(flash, header->payload_off + header->payload_size);
+  return 1;
 }
 
 /* `end` is set behind the last byte that is not erased. Returns 0, or -1. */
@@ -137,16 +139,9 @@ static int find_end(const speiz_flash_t *flash, uint32_t block, uint32_t off, ui
 int speiz_chunk_find(const speiz_flash_t *flash, speiz_place_t *place,
                      speiz_chunk_header_t *header) {
   uint32_t end = 0;
+  int found;
 
-  for (;;) {
-    int found = check(flash, place, header);
-    if (found == 1) {
-      place->off = speiz_chunk_size_on_flash(flash, header->payload_off + header->payload_size);
-    }
-    if (found != 0) {
-      return found;
-    }
-
+  while ((found = check(flash, place, header)) == 0) {
     if (end == 0 && find_end(flash, place->block, place->off, &end) != 0) {
       return -1;
     }
@@ -155,4 +150,5 @@ int speiz_chunk_find(const speiz_flash_t *flash, speiz_place_t *place,
     }
     place->off += flash->prog_size;
   }
+  return found;
 }
