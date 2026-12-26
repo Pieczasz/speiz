@@ -15,9 +15,9 @@
 #define OFFSET 32u
 
 static uint8_t memory[BLOCK_SIZE * BLOCK_COUNT];
-static uint8_t buffer[SPEIZ_CHUNK_MAX_HEADER_SIZE + PAYLOAD_SIZE];
+static uint8_t buffer[SPEIZ_CHUNK_MAX_HEADER_SIZE + PAYLOAD_SIZE + 31];
 static uint8_t *const payload = buffer + SPEIZ_CHUNK_MAX_HEADER_SIZE;
-static uint8_t *chunk;
+static const uint8_t *const chunk = memory + OFFSET;
 static speiz_flash_ram_t ram;
 static speiz_flash_t flash;
 static speiz_place_t place;
@@ -34,40 +34,50 @@ static const speiz_chunk_header_t EXAMPLE = {
     .second_try = true,
 };
 
+static const speiz_chunk_header_t SMALL_CHUNK = {
+    .first_time = 1000, .boot_id = 7, .payload_size = 10};
+
 void setUp(void) {
   speiz_flash_ram_init(&ram, &flash, memory, BLOCK_SIZE, BLOCK_COUNT, 1);
   for (uint32_t i = 0; i < PAYLOAD_SIZE; i++) {
     payload[i] = (uint8_t)i;
   }
-  chunk = speiz_chunk_put_header(payload, &EXAMPLE, &BLOCK_HEADER);
   place = (speiz_place_t){.block_header = BLOCK_HEADER};
 }
 void tearDown(void) {}
+
+static int write_at(uint32_t off, speiz_chunk_header_t header) {
+  return speiz_chunk_write(&flash, &place, off, &header, payload);
+}
+
+static void write_example(void) { TEST_ASSERT_EQUAL_INT(1, write_at(OFFSET, EXAMPLE)); }
 
 static int find_from(uint32_t off) {
   place.off = off;
   return speiz_chunk_find(&flash, &place, &found);
 }
 
-static void test_every_field_is_written_right_before_the_payload(void) {
+static void test_every_field_is_written_at_its_offset(void) {
   const uint8_t expected[HEADER_SIZE - 4] = {
       0xA1,       /* series, and restarts follow */
       0xE5,       /* second try, restarts */
       0x81, 0x48, /* payload size: 1 * 128 + 72 */
       0xCE, 0x10, /* 5000 after the block, stored as 10000: 78 * 128 + 16 */
   };
-  TEST_ASSERT_EQUAL_PTR(payload - HEADER_SIZE, chunk);
+  write_example();
   TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, chunk + 4, sizeof expected);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(payload, chunk + HEADER_SIZE, PAYLOAD_SIZE);
 }
 
 static void test_crc_covers_payload_block_and_header(void) {
+  write_example();
   uint32_t crc = speiz_crc32c(0, payload, PAYLOAD_SIZE);
   crc = speiz_crc32c(crc ^ BLOCK_HEADER.crc, chunk + 4, HEADER_SIZE - 4);
   TEST_ASSERT_EQUAL_HEX32(crc, GET_LE32(chunk));
 }
 
 static void test_written_chunk_is_valid(void) {
-  flash.prog(flash.ctx, 0, OFFSET, chunk, SIZE);
+  write_example();
   TEST_ASSERT_EQUAL_INT(1, find_from(OFFSET));
   TEST_ASSERT_EQUAL_UINT32(OFFSET + SIZE, place.off);
   TEST_ASSERT_EQUAL_HEX64(EXAMPLE.first_time, found.first_time);
@@ -85,11 +95,9 @@ static void check_header_size(uint64_t time_since_block, uint16_t payload_size, 
                                        .boot_id = BLOCK_HEADER.boot_id + restarts,
                                        .payload_size = payload_size};
   setUp();
-  chunk = speiz_chunk_put_header(payload, &header, &BLOCK_HEADER);
-  TEST_ASSERT_EQUAL_UINT32(expected, payload - chunk);
-
-  flash.prog(flash.ctx, 0, OFFSET, chunk, expected + payload_size);
+  TEST_ASSERT_EQUAL_INT(1, write_at(OFFSET, header));
   TEST_ASSERT_EQUAL_INT(1, find_from(OFFSET));
+  TEST_ASSERT_EQUAL_UINT32(OFFSET + expected, found.payload_off);
   TEST_ASSERT_EQUAL_HEX64(header.first_time, found.first_time);
   TEST_ASSERT_EQUAL_UINT16(payload_size, found.payload_size);
   TEST_ASSERT_EQUAL_UINT32(header.boot_id, found.boot_id);
@@ -111,7 +119,7 @@ static void test_header_is_as_small_as_its_numbers_allow(void) {
 }
 
 static void test_chunk_only_counts_in_its_own_block(void) {
-  flash.prog(flash.ctx, 0, OFFSET, chunk, SIZE);
+  write_example();
   place.block_header.crc ^= 1;
   TEST_ASSERT_EQUAL_INT(0, find_from(OFFSET));
 }
@@ -133,7 +141,7 @@ static void test_no_chunk_fits_at_the_end_of_a_block(void) {
 }
 
 static void test_every_single_flipped_bit_is_noticed(void) {
-  flash.prog(flash.ctx, 0, OFFSET, chunk, SIZE);
+  write_example();
   for (uint32_t bit = 0; bit < SIZE * 8; bit++) {
     memory[OFFSET + bit / 8] ^= (uint8_t)(1u << (bit % 8));
     TEST_ASSERT_EQUAL_INT(0, find_from(OFFSET));
@@ -145,7 +153,7 @@ static void test_torn_chunk_is_never_valid(void) {
   for (uint32_t cut = 0; cut < SIZE; cut++) {
     setUp();
     speiz_flash_ram_cut_power_after(&ram, cut);
-    TEST_ASSERT_EQUAL_INT(-1, flash.prog(flash.ctx, 0, OFFSET, chunk, SIZE));
+    TEST_ASSERT_EQUAL_INT(-1, write_at(OFFSET, EXAMPLE));
     speiz_flash_ram_power_on(&ram);
     TEST_ASSERT_EQUAL_INT(0, find_from(OFFSET));
     TEST_ASSERT_EQUAL_UINT32(OFFSET + cut, place.off);
@@ -167,8 +175,7 @@ static void test_chunk_is_found_behind_damage_anywhere(void) {
   const speiz_chunk_header_t header = {
       .first_time = 1001, .boot_id = BLOCK_HEADER.boot_id, .payload_size = 32 - 7};
   const uint32_t off = OFFSET + 64;
-  chunk = speiz_chunk_put_header(payload, &header, &BLOCK_HEADER);
-  flash.prog(flash.ctx, 0, off, chunk, 32);
+  TEST_ASSERT_EQUAL_INT(1, write_at(off, header));
 
   for (uint32_t damaged = OFFSET; damaged < off; damaged++) {
     memory[damaged] = 0;
@@ -189,13 +196,27 @@ static void test_long_damage_is_skipped_with_few_reads(void) {
   TEST_ASSERT_EQUAL_UINT32(OFFSET + damaged, place.off);
 }
 
-static void test_size_is_rounded_up_to_whole_program_units(void) {
-  flash.prog_size = 1;
-  TEST_ASSERT_EQUAL_UINT32(17, speiz_chunk_size_on_flash(&flash, 17));
-  flash.prog_size = 8;
-  TEST_ASSERT_EQUAL_UINT32(24, speiz_chunk_size_on_flash(&flash, 17));
-  TEST_ASSERT_EQUAL_UINT32(24, speiz_chunk_size_on_flash(&flash, 24));
-  TEST_ASSERT_EQUAL_UINT32(32, speiz_chunk_size_on_flash(&flash, 25));
+static void test_chunk_is_padded_to_whole_program_units(void) {
+  const uint32_t size = 7 + 10;
+  for (uint16_t prog_size = 1; prog_size <= 32; prog_size *= 2) {
+    const uint32_t padded_size = (size + prog_size - 1) / prog_size * prog_size;
+    setUp();
+    ram.prog_size = flash.prog_size = prog_size;
+    TEST_ASSERT_EQUAL_INT(1, write_at(OFFSET, SMALL_CHUNK));
+    TEST_ASSERT_EQUAL_UINT32(padded_size, ram.prog_bytes);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0xFF, chunk + size, 32);
+    TEST_ASSERT_EQUAL_INT(1, find_from(OFFSET));
+    TEST_ASSERT_EQUAL_UINT32(OFFSET + padded_size, place.off);
+  }
+}
+
+static void test_chunk_needs_room_for_all_its_program_units(void) {
+  const uint32_t padded_size = 32; /* 7 + 10 bytes */
+  ram.prog_size = flash.prog_size = 16;
+  TEST_ASSERT_EQUAL_INT(0, write_at(BLOCK_SIZE, SMALL_CHUNK));
+  TEST_ASSERT_EQUAL_INT(0, write_at(BLOCK_SIZE - 16, SMALL_CHUNK));
+  TEST_ASSERT_EQUAL_UINT32(0, ram.prog_calls);
+  TEST_ASSERT_EQUAL_INT(1, write_at(BLOCK_SIZE - padded_size, SMALL_CHUNK));
 }
 
 static void test_payload_sizes_that_fit(void) {
@@ -209,7 +230,7 @@ static void test_payload_sizes_that_fit(void) {
 
 static void test_read_error_is_reported_at_every_read(void) {
   const uint32_t reads = 1 + PAYLOAD_SIZE / 20; /* the header, then the payload in parts */
-  flash.prog(flash.ctx, 0, OFFSET, chunk, SIZE);
+  write_example();
   for (uint32_t failing = 0; failing < reads; failing++) {
     speiz_flash_ram_fail_read_after(&ram, failing);
     TEST_ASSERT_EQUAL_INT(-1, find_from(OFFSET));
@@ -219,7 +240,7 @@ static void test_read_error_is_reported_at_every_read(void) {
 }
 
 static void test_search_continues_after_a_read_error(void) {
-  flash.prog(flash.ctx, 0, OFFSET, chunk, SIZE);
+  write_example();
   memory[OFFSET] ^= 1;
   for (uint32_t failing = 0;; failing++) {
     speiz_flash_ram_fail_read_after(&ram, failing);
@@ -236,7 +257,7 @@ static void test_search_continues_after_a_read_error(void) {
 
 int main(void) {
   UNITY_BEGIN();
-  RUN_TEST(test_every_field_is_written_right_before_the_payload);
+  RUN_TEST(test_every_field_is_written_at_its_offset);
   RUN_TEST(test_crc_covers_payload_block_and_header);
   RUN_TEST(test_written_chunk_is_valid);
   RUN_TEST(test_header_is_as_small_as_its_numbers_allow);
@@ -248,7 +269,8 @@ int main(void) {
   RUN_TEST(test_search_ends_behind_the_last_byte_that_is_not_erased);
   RUN_TEST(test_chunk_is_found_behind_damage_anywhere);
   RUN_TEST(test_long_damage_is_skipped_with_few_reads);
-  RUN_TEST(test_size_is_rounded_up_to_whole_program_units);
+  RUN_TEST(test_chunk_is_padded_to_whole_program_units);
+  RUN_TEST(test_chunk_needs_room_for_all_its_program_units);
   RUN_TEST(test_payload_sizes_that_fit);
   RUN_TEST(test_read_error_is_reported_at_every_read);
   RUN_TEST(test_search_continues_after_a_read_error);

@@ -18,7 +18,8 @@ static inline void put_le64(uint8_t *p, uint64_t value) {
   put_le32(p + 4, (uint32_t)(value >> 32));
 }
 
-/* A macro, because GCC would not inline a function here, and calls need more code. */
+/* A macro, because GCC would not inline a function here, and calls need more code. It uses `p` four
+ * times, so never pass it p++. */
 #define GET_LE32(p)                                                                                \
   ((uint32_t)(p)[0] | ((uint32_t)(p)[1] << 8) | ((uint32_t)(p)[2] << 16) | ((uint32_t)(p)[3] << 24))
 

@@ -1,10 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "speiz_log.h"
 
-#include "speiz_bytes.h"
-
-#include <string.h>
-
 #define NO_BLOCK UINT32_MAX
 
 static bool is_power_of_two(uint32_t number) { return number != 0 && (number & (number - 1)) == 0; }
@@ -101,21 +97,17 @@ static bool start_next_block(speiz_log_t *log, speiz_place_t *place, uint64_t fi
 static bool save_chunk(speiz_log_t *log, speiz_place_t *place, speiz_chunk_header_t *header,
                        uint8_t *payload) {
   const speiz_flash_t *flash = log->flash;
-  uint32_t off = log->write_off;
   speiz_chunk_header_t found;
 
   header->second_try = log->write_failed;
-  const uint8_t *start = speiz_chunk_put_header(payload, header, &place->block_header);
-  uint32_t header_size = (uint32_t)(payload - start);
-  uint32_t size = speiz_chunk_size_on_flash(flash, header_size + header->payload_size);
-
-  if (size > flash->block_size - off) {
+  int written = speiz_chunk_write(flash, place, log->write_off, header, payload);
+  if (written == 0) {
     return false;
   }
   log->write_off = flash->block_size;
   log->write_failed = true;
-  if (flash->prog(flash->ctx, place->block, off, start, size) != 0 ||
-      speiz_chunk_find(flash, place, &found) != 1 || found.payload_off != off + header_size) {
+  if (written == -1 || speiz_chunk_find(flash, place, &found) != 1 ||
+      found.payload_off != header->payload_off) {
     return false;
   }
   log->write_off = place->off;
@@ -133,7 +125,6 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
                         header->payload_size)) {
     return -1;
   }
-  memset(payload + header->payload_size, ERASED_BYTE, flash->prog_size - 1u);
   header->boot_id = log->boot_id;
 
   uint32_t failed_blocks = 0;

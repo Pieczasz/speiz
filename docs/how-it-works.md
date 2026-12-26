@@ -32,7 +32,7 @@ Each file only uses files above it. Read the `.h` first, then the `.c`, then the
 | 2 | `speiz_bytes.h` | Puts numbers into bytes and gets them back |
 | 3 | `speiz_crc32c` | Checksum, notices damaged data |
 | 4 | `speiz_block` | The header at the start of a block, and the order of the blocks |
-| 5 | `speiz_chunk` | The header of a chunk, and finding the next valid chunk |
+| 5 | `speiz_chunk` | Writes one chunk, and finds the next valid one |
 | 6 | `speiz_reader` | Goes through all chunks, from the oldest to the newest |
 | 7 | `speiz_log` | Decides where to write: open, append, and which block is erased next |
 | | **Compression** | |

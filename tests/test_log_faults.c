@@ -40,6 +40,21 @@ static void expect_only_the_oldest_blocks_are_lost(uint32_t max_blocks) {
   TEST_ASSERT_TRUE(lost == 0 || before.block[lost - 1] != before.block[lost]);
 }
 
+static int ignore_erase(void *ctx, uint32_t block) {
+  (void)ctx;
+  (void)block;
+  return 0;
+}
+
+static int ignore_prog(void *ctx, uint32_t block, uint32_t off, const void *buf, uint32_t len) {
+  (void)ctx;
+  (void)block;
+  (void)off;
+  (void)buf;
+  (void)len;
+  return 0;
+}
+
 /* ---------------------------------------------------------------- damaged data */
 
 static void test_damaged_chunk_loses_only_that_chunk(void) {
@@ -254,11 +269,16 @@ static void test_many_torn_writes_in_a_row_lose_no_saved_chunk(void) {
 }
 
 static uint8_t first_byte_on_flash(uint32_t number) {
-  uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + MAX_PAYLOAD];
+  uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + MAX_PAYLOAD + 31];
+  uint8_t *payload = chunk + SPEIZ_CHUNK_MAX_HEADER_SIZE;
   speiz_chunk_header_t header = make_chunk(number, chunk);
+  speiz_flash_t without_effect = flash;
+
+  without_effect.prog = ignore_prog;
   header.boot_id = log_.boot_id;
-  return *speiz_chunk_put_header(chunk + SPEIZ_CHUNK_MAX_HEADER_SIZE, &header,
-                                 &log_.newest.block_header);
+  TEST_ASSERT_EQUAL_INT(
+      1, speiz_chunk_write(&without_effect, &log_.newest, log_.write_off, &header, payload));
+  return *(payload - (header.payload_off - log_.write_off));
 }
 
 /* The power fails before the last byte of `torn`, and `next` happens to start with this byte. So
@@ -500,21 +520,6 @@ static void test_failing_writes_lose_only_the_oldest_blocks(void) {
       fail_to_save(SPEIZ_FLASH_RAM_PROG_FAILS_BEHIND_THE_START, block_count, filled);
     }
   }
-}
-
-static int ignore_erase(void *ctx, uint32_t block) {
-  (void)ctx;
-  (void)block;
-  return 0;
-}
-
-static int ignore_prog(void *ctx, uint32_t block, uint32_t off, const void *buf, uint32_t len) {
-  (void)ctx;
-  (void)block;
-  (void)off;
-  (void)buf;
-  (void)len;
-  return 0;
 }
 
 static void test_write_protected_flash_is_noticed(void) {

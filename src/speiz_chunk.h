@@ -7,9 +7,9 @@
 
 #include <stdbool.h>
 
-#define SPEIZ_CHUNK_MAX_HEADER_SIZE 18u
+#define SPEIZ_CHUNK_MAX_HEADER_SIZE 18u /* 4 + 1 + 1 + 2 + 10, see docs/format.md */
 #define SPEIZ_CHUNK_MAX_RESTARTS 127u
-#define SPEIZ_CHUNK_MAX_SERIES 127u
+#define SPEIZ_CHUNK_MAX_SERIES 127u /* reserved for speiz itself, applications use 0 to 126 */
 
 typedef struct speiz_chunk_header {
   uint64_t first_time;
@@ -17,19 +17,17 @@ typedef struct speiz_chunk_header {
   uint16_t payload_size;
   uint8_t series;       /* at most SPEIZ_CHUNK_MAX_SERIES */
   bool second_try;      /* the first try may have left a readable copy */
-  uint32_t payload_crc; /* set by speiz_chunk_find, like payload_off */
-  uint32_t payload_off;
+  uint32_t payload_crc; /* set by speiz_chunk_find */
+  uint32_t payload_off; /* set by speiz_chunk_find and speiz_chunk_write */
 } speiz_chunk_header_t;
-
-/* Rounds up to whole program units. */
-uint32_t speiz_chunk_size_on_flash(const speiz_flash_t *flash, uint32_t size);
 
 bool speiz_chunk_fits(const speiz_flash_t *flash, uint32_t payload_off, uint32_t payload_size);
 
-/* Writes the header right in front of `payload`, where SPEIZ_CHUNK_MAX_HEADER_SIZE bytes are free.
- * Returns where it starts. */
-uint8_t *speiz_chunk_put_header(uint8_t *payload, const speiz_chunk_header_t *header,
-                                const speiz_block_header_t *block_header);
+/* Writes a chunk at `off` in the block of `place`. In front of `payload`
+ * SPEIZ_CHUNK_MAX_HEADER_SIZE bytes are free for the header, and behind it prog_size - 1. Returns
+ * 1, 0 if there is no room, or -1 if writing fails. */
+int speiz_chunk_write(const speiz_flash_t *flash, const speiz_place_t *place, uint32_t off,
+                      speiz_chunk_header_t *header, uint8_t *payload);
 
 /* Moves `place` behind the next valid chunk. Returns 1, 0 if there is none and `place` is where the
  * erased rest begins, or -1 if the flash cannot be read. */

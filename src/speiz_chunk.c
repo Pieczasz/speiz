@@ -4,6 +4,8 @@
 #include "speiz_bytes.h"
 #include "speiz_crc32c.h"
 
+#include <string.h>
+
 #define PART_SIZE 20u /* the largest chunk header fits in one part */
 #define CRC_SIZE 4u
 #define RESTARTS_FOLLOW 0x80u /* most chunks need no byte for restarts and SECOND_TRY_BIT */
@@ -16,7 +18,8 @@
 static uint64_t zigzag(uint64_t change) { return (change << 1) ^ (0u - (change >> 63)); }
 static uint64_t unzigzag(uint64_t number) { return (number >> 1) ^ (0u - (number & 1u)); }
 
-uint32_t speiz_chunk_size_on_flash(const speiz_flash_t *flash, uint32_t size) {
+/* Rounds up to whole program units. */
+static uint32_t size_on_flash(const speiz_flash_t *flash, uint32_t size) {
   uint32_t low_bits = flash->prog_size - 1u;
   return (size + low_bits) & ~low_bits;
 }
@@ -67,13 +70,21 @@ static uint32_t checksum(uint32_t payload_crc, const speiz_block_header_t *block
   return speiz_crc32c(payload_crc ^ block_header->crc, fields, (size_t)(end - fields));
 }
 
-uint8_t *speiz_chunk_put_header(uint8_t *payload, const speiz_chunk_header_t *header,
-                                const speiz_block_header_t *block_header) {
+int speiz_chunk_write(const speiz_flash_t *flash, const speiz_place_t *place, uint32_t off,
+                      speiz_chunk_header_t *header, uint8_t *payload) {
   uint32_t payload_crc = speiz_crc32c(0, payload, header->payload_size);
-  uint8_t *fields = put_fields(payload, header, block_header);
+  uint8_t *fields = put_fields(payload, header, &place->block_header);
   uint8_t *start = fields - CRC_SIZE;
-  put_le32(start, checksum(payload_crc, block_header, fields, payload));
-  return start;
+  uint32_t size = (uint32_t)(payload - start) + header->payload_size;
+  uint32_t padded_size = size_on_flash(flash, size);
+
+  if (padded_size > flash->block_size - off) {
+    return 0;
+  }
+  put_le32(start, checksum(payload_crc, &place->block_header, fields, payload));
+  memset(start + size, ERASED_BYTE, padded_size - size);
+  header->payload_off = off + (uint32_t)(payload - start);
+  return flash->prog(flash->ctx, place->block, off, start, padded_size) == 0 ? 1 : -1;
 }
 
 /* Returns how many bytes were read, 0 if nothing is left before `end`, or -1. */
@@ -127,7 +138,7 @@ static int read_chunk(const speiz_flash_t *flash, speiz_place_t *place,
   if (checksum(header->payload_crc, &place->block_header, fields, end) != GET_LE32(bytes)) {
     return 0;
   }
-  place->off = speiz_chunk_size_on_flash(flash, header->payload_off + header->payload_size);
+  place->off = size_on_flash(flash, header->payload_off + header->payload_size);
   return 1;
 }
 
