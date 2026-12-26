@@ -4,7 +4,7 @@
 #include "speiz_bytes.h"
 #include "speiz_crc32c.h"
 
-#define PART_SIZE 32u
+#define PART_SIZE 20u /* the largest chunk header fits in one part */
 #define SECOND_TRY_BIT 0x80u
 #define MAX_PAYLOAD_SIZE_BYTES 2u
 #define MAX_TIME_BYTES 10u

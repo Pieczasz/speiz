@@ -202,7 +202,7 @@ static void test_payload_sizes_that_fit(void) {
 }
 
 static void test_read_error_is_reported_at_every_read(void) {
-  const uint32_t reads = 1 + (PAYLOAD_SIZE + 31) / 32;
+  const uint32_t reads = 1 + PAYLOAD_SIZE / 20; /* the header, then the payload in parts */
   flash.prog(flash.ctx, 0, OFFSET, chunk, SIZE);
   for (uint32_t failing = 0; failing < reads; failing++) {
     speiz_flash_ram_fail_read_after(&ram, failing);
