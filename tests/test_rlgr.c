@@ -16,7 +16,7 @@ static speiz_bit_writer_t writer;
 
 static void start(void) {
   writer = (speiz_bit_writer_t){.first = bytes, .direction = SPEIZ_FORWARDS};
-  speiz_rlgr_start(&rlgr, &writer);
+  speiz_rlgr_put_levels(&rlgr, &writer);
 }
 
 void setUp(void) {
@@ -29,7 +29,7 @@ void tearDown(void) {}
 static void check_reading_returns(const uint32_t *expected, uint32_t count) {
   speiz_bit_reader_t reader = {.first = bytes, .size = sizeof bytes, .direction = SPEIZ_FORWARDS};
   speiz_rlgr_t reading;
-  speiz_rlgr_open(&reading, &reader);
+  speiz_rlgr_get_levels(&reading, &reader);
   for (uint32_t i = 0; i < count; i++) {
     TEST_ASSERT_EQUAL_UINT32(expected[i], speiz_rlgr_get(&reading, &reader));
   }
@@ -45,8 +45,8 @@ static void write_and_check(const uint32_t *list, uint32_t count) {
   check_reading_returns(list, count);
 }
 
-/* The expected bytes were calculated by a separate program. If they change, the format on
- * flash changed, and data on existing devices can no longer be read. */
+/* The expected bytes were calculated by a separate program. If they change, the format on flash
+ * changed: raise SPEIZ_FORMAT_VERSION and correct docs/format.md. */
 static void test_format_stays_the_same(void) {
   const uint32_t list[] = {0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 1, 1000, 0xFFFFFFFF, 0, 7, 0, 0};
   const uint8_t expected[] = {0x00, 0x0F, 0xC3, 0x7F, 0xFF, 0x80, 0x00, 0x01, 0xF4,
@@ -100,7 +100,7 @@ static void test_longest_run_is_limited(void) {
 
   speiz_bit_reader_t reader = {.first = bytes, .size = sizeof bytes, .direction = SPEIZ_FORWARDS};
   speiz_rlgr_t reading;
-  speiz_rlgr_open(&reading, &reader);
+  speiz_rlgr_get_levels(&reading, &reader);
   for (uint32_t i = 0; i < zeros; i++) {
     TEST_ASSERT_EQUAL_UINT32(0, speiz_rlgr_get(&reading, &reader));
   }

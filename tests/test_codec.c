@@ -59,8 +59,8 @@ static void fill_with_temperatures(uint64_t first_time, uint32_t count) {
   }
 }
 
-/* The expected bytes were calculated by a separate program. If they change, the format on
- * flash changed, and data on existing devices can no longer be read. */
+/* The expected bytes were calculated by a separate program. If they change, the format on flash
+ * changed: raise SPEIZ_FORMAT_VERSION and correct docs/format.md. */
 static void test_format_stays_the_same(void) {
   const uint8_t first[] = {0x07, 0x27, 0x5C, 0x00, 0x62, 0x00, 0x00, 0x00, 0xC0, 0x1B};
   const uint8_t second[] = {0x07, 0x27, 0x5C, 0x20, 0xE2, 0x00, 0x00, 0xC1, 0x1B};
