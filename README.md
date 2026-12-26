@@ -36,11 +36,12 @@ make test-m0        # run the same tests on a simulated Cortex-M0 board (needs Q
 make test-cpp       # check that a C++ program can use the library
 make test-rust      # check that a Rust program can use the library
 make coverage       # fail below 100% line, branch and MC/DC coverage (needs GCC 14 or newer)
+make -j3 fuzz       # try unusual inputs for a minute (needs clang)
 make size           # cross-compile for Cortex-M0+ and check the 8 KB flash budget
 make check-symbols  # fail if the library references malloc, printf and friends
 make format         # clang-format the sources
 make lint           # look for mistakes with clang-tidy
-make ci             # the quick checks, GitHub also runs test-m0, coverage and CMake
+make ci             # the quick checks, GitHub also runs test-m0, coverage, fuzz and CMake
 make help
 ```
 
@@ -51,6 +52,7 @@ compiler (`gcc-c++` on Fedora, `g++` on Debian and Ubuntu), `make test-rust` nee
 ```sh
 sudo dnf install arm-none-eabi-gcc-cs arm-none-eabi-newlib          # Fedora
 sudo dnf install qemu-system-arm-core                               # Fedora, for make test-m0
+sudo dnf install clang compiler-rt                                  # Fedora, for make fuzz
 sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi          # Debian, Ubuntu
 ```
 
@@ -62,6 +64,7 @@ sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi          # Debian, Ub
 | `src/` | The library. Every `.c` file here is built into `libspeiz.a` and counted against the size budget |
 | `port/` | A fake flash in RAM, and start-up code for the simulated board. Only used by the tests |
 | `tests/test_*.c` | One Unity test program per file; `make test` finds them by name |
+| `tests/fuzz/` | Programs that let libFuzzer look for inputs that break speiz |
 | `tests/unity/` | Unity 2.7.0, vendored (MIT) |
 | `tools/` | Scripts for development |
 | [`docs/how-it-works.md`](docs/how-it-works.md) | **Start here to read the code:** the order of the files, and why it works this way |

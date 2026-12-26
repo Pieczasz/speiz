@@ -4,6 +4,7 @@
 #   src/*.c, src/*/*.c   the library
 #   port/*.c             host backends (RAM fake flash); linked into tests only
 #   tests/test_*.c       one Unity test program per file
+#   tests/fuzz/fuzz_*.c  one libFuzzer program per file
 
 BUILD        ?= build
 CC           ?= cc
@@ -16,6 +17,8 @@ CLANG_FORMAT ?= clang-format
 CLANG_TIDY   ?= clang-tidy
 QEMU         ?= qemu-system-arm
 RUSTC        ?= rustc
+FUZZ_CC      ?= clang
+FUZZ_SECONDS ?= 60
 
 # Flash budget for the library on Cortex-M0+, in bytes (.text + .data of the object files).
 SIZE_BUDGET  ?= 8192
@@ -46,20 +49,22 @@ endif
 LIB_SRC  := $(wildcard src/*.c src/*/*.c)
 PORT_SRC := $(wildcard port/*.c)
 TEST_SRC := $(wildcard tests/test_*.c)
-FMT_SRC  := $(wildcard include/*.h src/*.[ch] src/*/*.[ch] port/*.[ch] port/*/*.[ch] tests/*.[ch] tests/cpp/*.cpp)
+FMT_SRC  := $(wildcard include/*.h src/*.[ch] src/*/*.[ch] port/*.[ch] port/*/*.[ch] tests/*.[ch] tests/fuzz/*.c tests/cpp/*.cpp)
 
 L := $(BUILD)/lib
 T := $(BUILD)/test
 A := $(BUILD)/m0
 Q := $(BUILD)/qemu
+F := $(BUILD)/fuzz
 
 L_OBJ := $(LIB_SRC:%.c=$(L)/%.o)
 T_OBJ := $(LIB_SRC:%.c=$(T)/%.o) $(PORT_SRC:%.c=$(T)/%.o)
 A_OBJ := $(LIB_SRC:%.c=$(A)/%.o)
 T_BIN := $(TEST_SRC:tests/%.c=$(T)/%)
 Q_RUN := $(TEST_SRC:tests/%.c=$(Q)/%.run)
+F_RUN := $(patsubst tests/fuzz/%.c,$(F)/%.run,$(wildcard tests/fuzz/fuzz_*.c))
 
-.PHONY: all lib test test-cpp test-rust test-m0 $(Q_RUN) coverage size check-symbols format format-check lint ci clean help
+.PHONY: all lib test test-cpp test-rust test-m0 $(Q_RUN) fuzz $(F_RUN) coverage size check-symbols format format-check lint ci clean help
 .DEFAULT_GOAL := all
 # Keep object files between runs instead of deleting them as intermediates.
 .SECONDARY:
@@ -139,6 +144,27 @@ $(Q)/%.elf: tests/%.c tests/unity/unity.c $(LIB_SRC) $(PORT_SRC) port/qemu/start
 	  -DUNITY_SUPPORT_64 -Iinclude -Isrc -Iport -Itests/unity --specs=nano.specs --specs=rdimon.specs \
 	  -nostartfiles -Wl,--gc-sections -T port/qemu/microbit.ld $(filter %.c,$^) -o $@
 
+# ---------------------------------------------------------------- fuzzing (needs clang)
+# Interesting inputs are kept in build/fuzz, so the next run continues from there.
+fuzz: $(F_RUN) ## Try unusual inputs for FUZZ_SECONDS=60 each, `make -j3 fuzz` runs all at once
+
+$(F_RUN): FUZZ_MAX_LEN = 1024
+$(F)/fuzz_log.run: FUZZ_MAX_LEN = 256 # many short stories find more than a few long ones
+
+$(F_RUN): $(F)/%.run: $(F)/%
+	@mkdir -p $<-inputs
+	$< -max_total_time=$(FUZZ_SECONDS) -timeout=5 -max_len=$(FUZZ_MAX_LEN) -print_final_stats=1 \
+	  -verbosity=0 -artifact_prefix=$(F)/ $<-inputs
+
+# This one brings its own checksum.
+$(F)/fuzz_flash: FUZZ_LIB_SRC = $(filter-out src/speiz_crc32c.c,$(LIB_SRC))
+$(F)/%: FUZZ_LIB_SRC = $(LIB_SRC)
+
+$(F)/%: tests/fuzz/%.c $(LIB_SRC) $(PORT_SRC) $(wildcard include/*.h src/*.h port/*.h)
+	@mkdir -p $(@D)
+	$(FUZZ_CC) $(STD) $(TESTWARN) -O1 -g -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all \
+	  -Iinclude -Isrc -Iport $< $(FUZZ_LIB_SRC) $(PORT_SRC) -o $@
+
 # ---------------------------------------------------------------- Cortex-M0+ size budget
 size: $(A_OBJ) ## Cross-compile for Cortex-M0+ at -Os and check the flash budget (SIZE_BUDGET=8192)
 	@$(ARM_SIZE) -t $(A_OBJ)
@@ -167,7 +193,7 @@ format-check: ## Fail if a source file is not formatted
 lint: ## Look for mistakes with clang-tidy
 	$(CLANG_TIDY) --quiet $(LIB_SRC) $(PORT_SRC) -- $(STD) -Iinclude -Isrc -Iport
 
-ci: format-check lint test test-cpp test-rust check-symbols size ## The quick checks. GitHub also runs test-m0, coverage and CMake
+ci: format-check lint test test-cpp test-rust check-symbols size ## The quick checks. GitHub also runs test-m0, coverage, fuzz and CMake
 
 clean: ## Remove the build directory
 	rm -rf $(BUILD)
