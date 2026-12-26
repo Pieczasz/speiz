@@ -112,3 +112,5 @@ jobs:
       - uses: actions/checkout@v7
       - run: clang-format --version
       - run: make format-check
+      - name: Check that the saved patches still apply
+        run: git apply --check docs/ideas/*.patch
