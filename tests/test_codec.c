@@ -172,6 +172,31 @@ static void test_every_capacity_is_respected(void) {
   }
 }
 
+/* An extreme jump of the value and the step, with the longest runs, takes the most bits. */
+static void test_room_for_the_largest_sample_is_calculated_exactly(void) {
+  const uint64_t max_step = UINT32_MAX;
+  const sample_t list[] = {{0, INT32_MIN},
+                           {max_step, INT32_MIN},
+                           {2 * max_step, INT32_MIN},
+                           {2 * max_step + max_step / 2, 0}};
+  const uint8_t longest_runs = 15 * 8;
+  uint16_t capacity = SPEIZ_CODEC_MIN_CAPACITY;
+  uint32_t count = 0;
+
+  while (count < 4) {
+    capacity++;
+    speiz_encoder_init(&encoder, payload, capacity);
+    encoder.value_coder.run_level = encoder.time_coder.run_level = longest_runs;
+    count = 0;
+    while (count < 4 && add(list[count])) {
+      count++;
+    }
+  }
+  uint16_t size = speiz_encoder_finish(&encoder);
+  TEST_ASSERT_EQUAL_UINT16(capacity, size);
+  check_reading_returns(list, 4, size);
+}
+
 static void test_smallest_buffer_takes_two_samples_of_any_size(void) {
   const sample_t list[] = {{0, INT32_MIN}, {UINT32_MAX, 0}};
   speiz_encoder_init(&encoder, payload, SPEIZ_CODEC_MIN_CAPACITY);
@@ -235,6 +260,8 @@ static void test_payload_that_is_one_byte_short_is_noticed(void) {
 static void test_payload_without_samples_is_handled(void) {
   uint64_t time;
   int32_t value;
+  TEST_ASSERT_TRUE(add((sample_t){1, 2}));
+  speiz_decoder_init(&decoder, payload, speiz_encoder_finish(&encoder), 1); /* never read */
   speiz_decoder_init(&decoder, payload, 0, 0);
   TEST_ASSERT_EQUAL_INT(0, speiz_decoder_next(&decoder, &time, &value));
   speiz_decoder_init(&decoder, payload, 1, 0);
@@ -297,6 +324,7 @@ int main(void) {
   RUN_TEST(test_wrong_clock_starts_a_new_chunk);
   RUN_TEST(test_chunk_holds_at_most_256_samples);
   RUN_TEST(test_every_capacity_is_respected);
+  RUN_TEST(test_room_for_the_largest_sample_is_calculated_exactly);
   RUN_TEST(test_smallest_buffer_takes_two_samples_of_any_size);
   RUN_TEST(test_random_series_survive);
   RUN_TEST(test_payload_with_missing_data_is_noticed);
