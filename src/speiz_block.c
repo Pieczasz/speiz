@@ -74,6 +74,3 @@ speiz_block_state_t speiz_block_header_read(const speiz_flash_t *flash, uint32_t
   header->crc = crc;
   return SPEIZ_BLOCK_VALID;
 }
-
-/* The numbers wrap around. */
-bool speiz_block_seq_newer(uint32_t a, uint32_t b) { return a != b && a - b < 0x80000000u; }

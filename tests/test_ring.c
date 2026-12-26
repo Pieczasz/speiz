@@ -103,6 +103,29 @@ static void test_every_position_also_when_the_counter_wraps(void) {
   }
 }
 
+static void expect_newest_of_two(uint32_t seq_of_block_0, uint32_t seq_of_block_1, int newest) {
+  speiz_place_t block_0 = {.block_header.block_seq = seq_of_block_0};
+  setUp();
+  write_header(0, seq_of_block_0, 1);
+  write_header(1, seq_of_block_1, 1);
+  TEST_ASSERT_EQUAL_INT(0, speiz_ring_scan(&ring, &flash));
+  TEST_ASSERT_EQUAL_UINT32(newest, ring.newest.block);
+  TEST_ASSERT_EQUAL_INT(newest, speiz_ring_next_block(&ring, &block_0));
+}
+
+static void test_newer_means_less_than_half_the_number_range_ahead(void) {
+  expect_newest_of_two(1, 2, 1);
+  expect_newest_of_two(2, 1, 0);
+  expect_newest_of_two(7, 7, 0);
+  expect_newest_of_two(3, 1000, 1);
+  expect_newest_of_two(0, 0x7FFFFFFFu, 1);
+  expect_newest_of_two(0, 0x80000000u, 0);
+  expect_newest_of_two(0xFFFFFFFFu, 0, 1);
+  expect_newest_of_two(0, 0xFFFFFFFFu, 0);
+  expect_newest_of_two(0xFFFFFFF0u, 5, 1);
+  expect_newest_of_two(5, 0xFFFFFFF0u, 0);
+}
+
 static void test_torn_newest_header_falls_back_to_the_block_before(void) {
   for (uint32_t units = 0; units < SPEIZ_BLOCK_HEADER_SIZE / 4; units++) {
     setUp();
@@ -517,6 +540,7 @@ int main(void) {
   RUN_TEST(test_partly_filled_ring);
   RUN_TEST(test_ring_that_has_started_overwriting);
   RUN_TEST(test_every_position_also_when_the_counter_wraps);
+  RUN_TEST(test_newer_means_less_than_half_the_number_range_ahead);
   RUN_TEST(test_torn_newest_header_falls_back_to_the_block_before);
   RUN_TEST(test_corrupt_block_in_the_middle_is_skipped);
   RUN_TEST(test_unsupported_block_is_not_used);

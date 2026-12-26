@@ -4,6 +4,7 @@
 #include "speiz_crc32c.h"
 #include "unity.h"
 
+#include <stdbool.h>
 #include <string.h>
 
 static uint8_t bytes[SPEIZ_BLOCK_HEADER_SIZE];
@@ -160,29 +161,6 @@ static void test_only_a_valid_block_changes_the_header(void) {
   TEST_ASSERT_EQUAL_MEMORY(&before, &header, sizeof header);
 }
 
-static void test_seq_newer_in_the_ordinary_case(void) {
-  TEST_ASSERT_TRUE(speiz_block_seq_newer(2, 1));
-  TEST_ASSERT_FALSE(speiz_block_seq_newer(1, 2));
-  TEST_ASSERT_TRUE(speiz_block_seq_newer(1000, 3));
-}
-
-static void test_seq_newer_means_less_than_half_the_range_ahead(void) {
-  TEST_ASSERT_TRUE(speiz_block_seq_newer(0x7FFFFFFFu, 0));
-  TEST_ASSERT_FALSE(speiz_block_seq_newer(0x80000000u, 0));
-}
-
-static void test_seq_equal_numbers_are_not_newer(void) {
-  TEST_ASSERT_FALSE(speiz_block_seq_newer(7, 7));
-  TEST_ASSERT_FALSE(speiz_block_seq_newer(0, 0));
-}
-
-static void test_seq_newer_across_the_wrap(void) {
-  TEST_ASSERT_TRUE(speiz_block_seq_newer(0, 0xFFFFFFFFu));
-  TEST_ASSERT_FALSE(speiz_block_seq_newer(0xFFFFFFFFu, 0));
-  TEST_ASSERT_TRUE(speiz_block_seq_newer(5, 0xFFFFFFF0u));
-  TEST_ASSERT_FALSE(speiz_block_seq_newer(0xFFFFFFF0u, 5));
-}
-
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_every_field_is_written_at_its_offset);
@@ -197,9 +175,5 @@ int main(void) {
   RUN_TEST(test_read_notices_every_other_size);
   RUN_TEST(test_errors_of_the_flash_are_reported);
   RUN_TEST(test_only_a_valid_block_changes_the_header);
-  RUN_TEST(test_seq_newer_in_the_ordinary_case);
-  RUN_TEST(test_seq_newer_means_less_than_half_the_range_ahead);
-  RUN_TEST(test_seq_equal_numbers_are_not_newer);
-  RUN_TEST(test_seq_newer_across_the_wrap);
   return UNITY_END();
 }

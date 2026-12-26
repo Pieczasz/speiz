@@ -4,8 +4,6 @@
 
 #include "speiz.h"
 
-#include <stdbool.h>
-
 #define SPEIZ_BLOCK_HEADER_SIZE 32u
 #define SPEIZ_FORMAT_MAJOR 0u
 #define SPEIZ_FORMAT_MINOR 2u
@@ -33,7 +31,5 @@ int speiz_block_header_write(const speiz_flash_t *flash, uint32_t block,
 /* `header` only changes if the block is valid. */
 speiz_block_state_t speiz_block_header_read(const speiz_flash_t *flash, uint32_t block,
                                             speiz_block_header_t *header);
-
-bool speiz_block_seq_newer(uint32_t a, uint32_t b);
 
 #endif
