@@ -146,7 +146,7 @@ int speiz_log_next(const speiz_log_t *log, speiz_log_cursor_t *cursor, speiz_log
         return 1;
       }
     } else if (found == 0) {
-      found = speiz_ring_next_block(flash, place);
+      found = speiz_ring_next_block(&log->ring, place);
     }
     if (found != 1) {
       return found;

@@ -29,6 +29,6 @@ int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t first_time
 
 /* Moves `place` to the start of the block with the next higher number. Returns 1, or 0 if there is
  * none, or -1 if the flash cannot be read. `place` only changes if there is one. */
-int speiz_ring_next_block(const speiz_flash_t *flash, speiz_place_t *place);
+int speiz_ring_next_block(const speiz_ring_t *ring, speiz_place_t *place);
 
 #endif

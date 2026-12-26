@@ -117,9 +117,10 @@ int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t first_time
 
 /* The numbers decide, not the order on the chip. The protected block is skipped when blocks are
  * erased, and a block that could not be erased keeps its old header. Both can lie between newer
- * blocks. */
-int speiz_ring_next_block(const speiz_flash_t *flash, speiz_place_t *place) {
-  const uint32_t too_far = 0x80000000u;
+ * blocks. Reading stops at the newest number, so it ends even if the numbers make no sense. */
+int speiz_ring_next_block(const speiz_ring_t *ring, speiz_place_t *place) {
+  const speiz_flash_t *flash = ring->flash;
+  const uint32_t too_far = ring->next_seq - place->block_header.block_seq;
   speiz_place_t next = {.off = SPEIZ_BLOCK_HEADER_SIZE};
   uint32_t closest = too_far;
   uint32_t block = place->block;
