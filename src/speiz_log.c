@@ -136,18 +136,15 @@ static bool is_second_copy(const speiz_chunk_header_t *header, const speiz_chunk
 
 int speiz_log_next(const speiz_log_t *log, speiz_log_cursor_t *cursor,
                    speiz_chunk_header_t *header) {
-  const speiz_flash_t *flash = log->ring.flash;
-  speiz_place_t *place = &cursor->place;
-
   for (;;) {
-    int found = speiz_chunk_find(flash, place, header);
+    int found = speiz_chunk_find(log->ring.flash, &cursor->place, header);
     if (found == 1) {
       if (!is_second_copy(header, &cursor->last)) {
         cursor->last = *header;
         return 1;
       }
     } else if (found == 0) {
-      found = speiz_ring_next_block(&log->ring, place);
+      found = speiz_ring_next_block(&log->ring, &cursor->place);
     }
     if (found != 1) {
       return found;
