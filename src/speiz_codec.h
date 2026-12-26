@@ -11,7 +11,7 @@
 
 /* Values grow forwards and times grow backwards from the end, so both fit in one buffer. */
 typedef struct speiz_encoder {
-  uint64_t first_time;
+  uint64_t first_time; /* belongs in the chunk header, not in the payload */
   uint64_t last_time;
   uint32_t last_step;
   uint32_t last_value;

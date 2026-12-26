@@ -6,13 +6,13 @@
 
 #include <string.h>
 
-#define PART_SIZE 20u /* the largest chunk header fits in one part */
+#define PART_SIZE 20u /* bytes per read, enough for the largest chunk header */
 #define CRC_SIZE 4u
-#define RESTARTS_FOLLOW 0x80u /* most chunks need no byte for restarts and SECOND_TRY_BIT */
-#define SECOND_TRY_BIT 0x80u
-#define MAX_PAYLOAD_SIZE_BYTES 2u
-#define MAX_TIME_BYTES 10u
-#define ERASED_PAYLOAD_SIZE 0x3FFFu
+#define RESTARTS_FOLLOW 0x80u       /* in the series byte: the restarts byte exists */
+#define SECOND_TRY_BIT 0x80u        /* in the restarts byte */
+#define PAYLOAD_SIZE_VARINT_MAX 2u  /* bytes */
+#define TIME_VARINT_MAX 10u         /* bytes */
+#define ERASED_PAYLOAD_SIZE 0x3FFFu /* FF FF read as a varint */
 
 /* 0, -1, 1, -2, 2 become 0, 1, 2, 3, 4. A chunk can be older than the start time of its block. */
 static uint64_t zigzag(uint64_t change) { return (change << 1) ^ (0u - (change >> 63)); }
@@ -53,8 +53,8 @@ static const uint8_t *get_fields(const uint8_t *start, speiz_chunk_header_t *hea
   uint64_t time;
   uint32_t series = *start++;
   uint32_t restarts = series >= RESTARTS_FOLLOW ? *start++ : 0;
-  start = get_varint(start, MAX_PAYLOAD_SIZE_BYTES, &payload_size);
-  start = get_varint(start, MAX_TIME_BYTES, &time);
+  start = get_varint(start, PAYLOAD_SIZE_VARINT_MAX, &payload_size);
+  start = get_varint(start, TIME_VARINT_MAX, &time);
 
   header->series = (uint8_t)(series & ~RESTARTS_FOLLOW);
   header->boot_id = block_header->boot_id + (restarts & SPEIZ_CHUNK_MAX_RESTARTS);
@@ -101,6 +101,7 @@ static int read_part(const speiz_flash_t *flash, uint32_t block, uint32_t off, u
   return (int)size;
 }
 
+/* Returns 0, or -1. */
 static int read_payload_crc(const speiz_flash_t *flash, uint32_t block,
                             speiz_chunk_header_t *header) {
   uint8_t part[PART_SIZE];

@@ -111,6 +111,7 @@ void speiz_rlgr_put(speiz_rlgr_t *rlgr, speiz_bit_writer_t *writer, uint32_t num
   }
 }
 
+/* Writes the open run as a full one. The decoder stops after the last sample anyway. */
 void speiz_rlgr_finish(speiz_rlgr_t *rlgr, speiz_bit_writer_t *writer) {
   if (rlgr->zeros > 0) {
     speiz_put_bits(writer, 0, 1);

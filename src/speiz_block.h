@@ -9,7 +9,7 @@
 
 typedef struct speiz_block_header {
   uint32_t block_seq;   /* every new block gets the next number, from 1 */
-  uint32_t boot_id;     /* goes up when the device restarts */
+  uint32_t boot_id;     /* the boot number when the block was started */
   uint64_t first_time;  /* the times of the chunks count from here */
   uint32_t schema_hash; /* the application's number for its list of series */
   uint32_t crc;         /* set by speiz_block_header_read */

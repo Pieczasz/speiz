@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "speiz_reader.h"
 
-/* Starts in front of the first block, because the block numbers start at 1. */
+/* Starts at the end of a block with number 0. Real numbers start at 1, so the oldest is next. */
 void speiz_reader_init(speiz_reader_t *reader, const speiz_flash_t *flash) {
   *reader = (speiz_reader_t){.flash = flash, .place.off = flash->block_size};
 }

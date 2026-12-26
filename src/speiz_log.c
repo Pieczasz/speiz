@@ -11,8 +11,8 @@ static bool is_usable(const speiz_flash_t *flash) {
          flash->prog_size <= SPEIZ_BLOCK_HEADER_SIZE;
 }
 
-/* Finds the block that was started last, and the newest one with a chunk. Starts at the last block,
- * because then most blocks are older than the newest one so far, and their chunks are not read. */
+/* Finds `current`, the block that was started last, and `newest_block`, the newest one with a
+ * chunk. Goes from the last place to the first, so the chunks of most older blocks are not read. */
 static int find_newest(speiz_log_t *log) {
   uint32_t newest_seq = 0;
 
@@ -99,6 +99,7 @@ static bool save_chunk(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *
   if (written == 0) {
     return false;
   }
+  /* Both stay like this if the chunk is not found. */
   log->write_off = log->flash->block_size;
   log->second_try = true;
   if (written == -1 || speiz_chunk_find(log->flash, &log->current, &found) != 1 ||
@@ -114,7 +115,7 @@ static bool save_chunk(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *
 int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *chunk) {
   uint8_t *payload = chunk + SPEIZ_CHUNK_MAX_HEADER_SIZE;
   uint32_t block = log->newest_block;
-  uint32_t failed_blocks = 0;
+  uint32_t started_blocks = 0;
 
   if (!log->is_open || header->series > SPEIZ_CHUNK_MAX_SERIES ||
       !speiz_chunk_fits(log->flash, SPEIZ_BLOCK_HEADER_SIZE + SPEIZ_CHUNK_MAX_HEADER_SIZE,
@@ -123,7 +124,7 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
   }
   header->boot_id = log->boot_id;
   while (!save_chunk(log, header, payload)) {
-    if (failed_blocks++ == SPEIZ_LOG_MAX_FAILED_BLOCKS) {
+    if (started_blocks == SPEIZ_LOG_MAX_FAILED_BLOCKS) {
       log->is_open = false;
       return -1;
     }
@@ -131,6 +132,7 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
     if (!start_block(log, block, header->first_time)) {
       return -1;
     }
+    started_blocks++;
   }
   return 0;
 }
