@@ -147,6 +147,17 @@ static void test_torn_chunk_is_never_valid(void) {
   }
 }
 
+static void test_search_ends_behind_the_last_byte_that_is_not_erased(void) {
+  for (uint32_t used = 0; used < BLOCK_SIZE; used += 3) {
+    setUp();
+    memory[used] = 0xFE;
+    for (uint32_t off = 0; off <= BLOCK_SIZE; off += 16) {
+      TEST_ASSERT_EQUAL_INT(0, find_from(off));
+      TEST_ASSERT_EQUAL_UINT32(off > used ? off : used + 1, place.off);
+    }
+  }
+}
+
 static void test_chunk_is_found_behind_damage_anywhere(void) {
   const speiz_chunk_header_t header = {.first_time = 1001, .payload_size = 32 - 8};
   const uint32_t off = OFFSET + 64;
@@ -228,6 +239,7 @@ int main(void) {
   RUN_TEST(test_no_chunk_fits_at_the_end_of_a_block);
   RUN_TEST(test_every_single_flipped_bit_is_noticed);
   RUN_TEST(test_torn_chunk_is_never_valid);
+  RUN_TEST(test_search_ends_behind_the_last_byte_that_is_not_erased);
   RUN_TEST(test_chunk_is_found_behind_damage_anywhere);
   RUN_TEST(test_long_damage_is_skipped_with_few_reads);
   RUN_TEST(test_size_is_rounded_up_to_whole_program_units);

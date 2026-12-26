@@ -31,15 +31,14 @@ Each file only uses files above it. Read the `.h` first, then the `.c`, then the
 | | **Storage** | |
 | 2 | `speiz_bytes.h` | Puts numbers into bytes and gets them back |
 | 3 | `speiz_crc32c` | Checksum, notices damaged data |
-| 4 | `speiz_flash` | Reads flash in small parts, finds where the erased rest begins |
-| 5 | `speiz_block` | The header at the start of a block |
-| 6 | `speiz_chunk` | The header of a chunk, and finding the next valid chunk |
-| 7 | `speiz_ring` | Which block is the newest, and which one is erased next |
-| 8 | `speiz_log` | Puts it together: open, append, read |
+| 4 | `speiz_block` | The header at the start of a block |
+| 5 | `speiz_chunk` | The header of a chunk, and finding the next valid chunk |
+| 6 | `speiz_ring` | Which block is the newest, and which one is erased next |
+| 7 | `speiz_log` | Puts it together: open, append, read |
 | | **Compression** | |
-| 9 | `speiz_bits` | Writes and reads single bits |
-| 10 | `speiz_rlgr` | Stores small numbers in few bits |
-| 11 | `speiz_codec` | Turns samples into small numbers, and those into a payload |
+| 8 | `speiz_bits` | Writes and reads single bits |
+| 9 | `speiz_rlgr` | Stores small numbers in few bits |
+| 10 | `speiz_codec` | Turns samples into small numbers, and those into a payload |
 
 Storage and compression do not know each other. The public API will connect them.
 

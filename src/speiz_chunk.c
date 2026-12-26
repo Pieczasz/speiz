@@ -3,8 +3,8 @@
 
 #include "speiz_bytes.h"
 #include "speiz_crc32c.h"
-#include "speiz_flash.h"
 
+#define PART_SIZE 32u
 #define SECOND_TRY_BIT 0x80u
 #define MAX_PAYLOAD_SIZE_BYTES 2u
 #define MAX_TIME_BYTES 10u
@@ -54,15 +54,29 @@ uint8_t *speiz_chunk_seal(uint8_t *chunk, const speiz_chunk_header_t *header,
   return start;
 }
 
+/* Returns how many bytes were read, 0 if nothing is left before `end`, or -1. */
+static int read_part(const speiz_flash_t *flash, uint32_t block, uint32_t off, uint32_t end,
+                     uint8_t part[PART_SIZE]) {
+  uint32_t size = end - off;
+
+  if (size > PART_SIZE) {
+    size = PART_SIZE;
+  }
+  if (size > 0 && flash->read(flash->ctx, block, off, part, size) != 0) {
+    return -1;
+  }
+  return (int)size;
+}
+
 static int read_payload_crc(const speiz_flash_t *flash, uint32_t block,
                             speiz_chunk_header_t *header) {
-  uint8_t part[SPEIZ_FLASH_PART_SIZE];
+  uint8_t part[PART_SIZE];
   uint32_t off = header->payload_off;
   uint32_t end = off + header->payload_size;
   int size;
 
   header->payload_crc = 0;
-  while ((size = speiz_flash_read_part(flash, block, off, end, part)) > 0) {
+  while ((size = read_part(flash, block, off, end, part)) > 0) {
     header->payload_crc = speiz_crc32c(header->payload_crc, part, (uint32_t)size);
     off += (uint32_t)size;
   }
@@ -72,9 +86,9 @@ static int read_payload_crc(const speiz_flash_t *flash, uint32_t block,
 /* Returns 1 if there is a valid chunk, 0 if not, -1 if the flash cannot be read. */
 static int check(const speiz_flash_t *flash, const speiz_place_t *place,
                  speiz_chunk_header_t *header) {
-  uint8_t bytes[SPEIZ_FLASH_PART_SIZE] = {0};
+  uint8_t bytes[PART_SIZE] = {0};
 
-  int size = speiz_flash_read_part(flash, place->block, place->off, flash->block_size, bytes);
+  int size = read_part(flash, place->block, place->off, flash->block_size, bytes);
   if (size <= 0) {
     return size;
   }
@@ -103,6 +117,23 @@ static int check(const speiz_flash_t *flash, const speiz_place_t *place,
   return crc == GET_LE32(bytes + OFFSET_CRC);
 }
 
+/* `end` is set behind the last byte that is not erased. Returns 0, or -1. */
+static int find_end(const speiz_flash_t *flash, uint32_t block, uint32_t off, uint32_t *end) {
+  uint8_t part[PART_SIZE];
+  int size;
+
+  *end = off;
+  while ((size = read_part(flash, block, off, flash->block_size, part)) > 0) {
+    for (int i = 0; i < size; i++) {
+      off++;
+      if (part[i] != ERASED_BYTE) {
+        *end = off;
+      }
+    }
+  }
+  return size;
+}
+
 int speiz_chunk_find(const speiz_flash_t *flash, speiz_place_t *place,
                      speiz_chunk_header_t *header) {
   uint32_t end = 0;
@@ -116,7 +147,7 @@ int speiz_chunk_find(const speiz_flash_t *flash, speiz_place_t *place,
       return found;
     }
 
-    if (end == 0 && speiz_flash_find_end(flash, place->block, place->off, &end) != 0) {
+    if (end == 0 && find_end(flash, place->block, place->off, &end) != 0) {
       return -1;
     }
     if (place->off >= end) {
