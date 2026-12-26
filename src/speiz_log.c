@@ -101,6 +101,7 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
     uint32_t size = speiz_chunk_size_on_flash(flash, header_size + header->payload_size);
 
     if (size > flash->block_size - log->write_off) {
+      log->write_off = flash->block_size; /* the block may be erased even if this fails */
       int result =
           speiz_ring_advance(&log->ring, log->boot_id, header->first_time, log->schema_hash);
       if (result == -1) {

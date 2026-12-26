@@ -37,7 +37,8 @@ int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema
  * nothing is written until the log is opened again, because a broken connection to the flash would
  * otherwise erase most of the history. Returns 0, or -1 if the chunk is not saved. The same chunk
  * can then be appended again, but if the log was opened or another chunk was appended in between,
- * it may be read twice. Sets `restarts` and `second_try` in the header. */
+ * it may be read twice. A read error right after writing counts as a failed block, so the oldest
+ * block can be erased early. Sets `restarts` and `second_try` in the header. */
 int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *chunk);
 
 /* Reads from the oldest chunk to the newest. Do not append while reading. */
