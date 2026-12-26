@@ -112,23 +112,20 @@ int speiz_ring_next_block(const speiz_ring_t *ring, speiz_place_t *place) {
   uint32_t block = place->block;
   uint32_t next = SPEIZ_RING_NO_BLOCK;
 
-  for (uint32_t i = 0; i < flash->block_count && smallest_gap > 0; i++) {
+  do {
     speiz_block_header_t header;
     block = block_after(flash, block);
     speiz_block_state_t state = speiz_block_header_read(flash, block, &header);
+
     if (state == SPEIZ_BLOCK_READ_ERROR) {
       return -1;
     }
-    if (state != SPEIZ_BLOCK_VALID) {
-      continue;
-    }
-
-    uint32_t gap = numbers_between(place->block_header.block_seq, header.block_seq);
-    if (gap < smallest_gap) {
-      smallest_gap = gap;
+    if (state == SPEIZ_BLOCK_VALID &&
+        numbers_between(place->block_header.block_seq, header.block_seq) < smallest_gap) {
+      smallest_gap = numbers_between(place->block_header.block_seq, header.block_seq);
       next = block;
     }
-  }
+  } while (block != place->block && smallest_gap > 0);
   if (next == SPEIZ_RING_NO_BLOCK) {
     return 0;
   }
