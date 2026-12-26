@@ -30,6 +30,9 @@ Good to know before you plan around it:
   refuses to open, but it cannot notice the rest.
 - Until version 1.0 the format on flash can change at any time. Then speiz refuses to open older
   data, and the flash has to be erased.
+- Some chips, such as STM32L4 and STM32G4, raise an interrupt (NMI) when data is read that was half
+  written during a power cut. Handle it in your firmware, because speiz reads such places again at
+  every start.
 - The checksums catch accidents, not tampering. Anyone who can reach the flash can read and change
   the data.
 
