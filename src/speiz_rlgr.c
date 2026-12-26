@@ -8,7 +8,7 @@
 /* This many ones in a row mean that all 32 bits of the number follow. */
 #define ESCAPE_ONES 16u
 
-/* Set in `zeros` while reading if a number ends the run. At most 0x7FFF zeros come before it. */
+/* Set in `zeros` while reading if a number ends the run. */
 #define NUMBER_FOLLOWS 0x8000u
 
 enum {
@@ -16,7 +16,7 @@ enum {
   NUMBER_START_BITS = 5,
 };
 
-/* How much the levels change. Data on flash depends on these steps, so they can never change. */
+/* Data on flash depends on these steps, so they can never change. */
 enum {
   LEVEL_NO_ONES = -2,
   LEVEL_ZERO = 3,
@@ -37,8 +37,7 @@ static void change_run_level(speiz_rlgr_t *rlgr, int32_t change) {
   rlgr->run_level = change_level(rlgr->run_level, change, MAX_RUN_LEVEL);
 }
 
-/* One leading 1 is a good fit. None means that number_level is too high, more that it is too low.
- */
+/* One leading 1 is a good fit, none means the level is too high. */
 static void adapt_number_level(speiz_rlgr_t *rlgr, uint32_t ones) {
   if (ones == 0) {
     rlgr->number_level = change_level(rlgr->number_level, LEVEL_NO_ONES, MAX_NUMBER_LEVEL);

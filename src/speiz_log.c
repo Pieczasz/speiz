@@ -5,8 +5,7 @@
 
 #include <string.h>
 
-/* `block` holds the newest data. Blocks behind it were started but never got a chunk, so they are
- * used again before older data is erased. */
+/* Later blocks have no chunk yet, so they are used again before older data is erased. */
 static void protect(speiz_ring_t *ring, uint32_t block) {
   ring->protected_block = block;
   ring->tried_block = block;
@@ -31,8 +30,7 @@ static int resume(speiz_log_t *log) {
   return found;
 }
 
-/* Only needed if the newest block has no valid chunk, for example because the power failed while
- * its first one was written. */
+/* The newest block is empty if the power failed during its first chunk. */
 static int find_protected_block(speiz_log_t *log) {
   speiz_log_cursor_t cursor = speiz_log_begin(log);
   speiz_log_entry_t entry;
@@ -40,7 +38,7 @@ static int find_protected_block(speiz_log_t *log) {
 
   while ((found = speiz_log_next(log, &cursor, &entry)) == 1) {
     protect(&log->ring, entry.block);
-    cursor.place.off = log->ring.flash->block_size; /* one chunk of every block is enough */
+    cursor.place.off = log->ring.flash->block_size; /* skip the rest of the block */
   }
   return found;
 }
@@ -61,9 +59,7 @@ int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema
   return log->ring.protected_block == SPEIZ_RING_NO_BLOCK ? find_protected_block(log) : 0;
 }
 
-/* A chunk only counts as saved if the reader finds it where it was written. The bytes can be right
- * and still be skipped: if an older chunk was cut off shortly before its end, the first bytes of
- * this one can complete it, and then the reader goes on behind the older one. */
+/* Reads the chunk back like a reader does, because a damaged chunk before it could hide it. */
 static bool write_chunk(speiz_log_t *log, const uint8_t *chunk, uint32_t size,
                         uint32_t payload_off) {
   const speiz_flash_t *flash = log->ring.flash;
@@ -122,7 +118,7 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *ch
 }
 
 speiz_log_cursor_t speiz_log_begin(const speiz_log_t *log) {
-  /* Half the number range back, so that every block of the ring counts as newer. */
+  /* Half the number range back, so that every block is newer. */
   return (speiz_log_cursor_t){.place = {.block_header.block_seq = log->ring.next_seq - 0x80000000u,
                                         .off = log->ring.flash->block_size}};
 }

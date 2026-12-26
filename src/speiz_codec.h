@@ -7,11 +7,9 @@
 #include <stdbool.h>
 
 #define SPEIZ_CODEC_MAX_SAMPLES 256u
-#define SPEIZ_CODEC_MIN_CAPACITY 24u /* two samples of any size */
+#define SPEIZ_CODEC_MIN_CAPACITY 24u /* enough for two samples of any size */
 
-/* Payload: number of samples minus 1, then the values, then the times. The times are stored
- * backwards from the last byte. This way both can grow in one buffer while samples arrive, and the
- * reader finds both without a stored length. The encoder also counts in the first byte. */
+/* Values grow forwards and times grow backwards from the end, so both fit in one buffer. */
 typedef struct speiz_encoder {
   uint64_t first_time;
   uint64_t last_time;
@@ -34,23 +32,18 @@ typedef struct speiz_decoder {
   uint16_t samples_left;
 } speiz_decoder_t;
 
-/* `capacity` is at least SPEIZ_CODEC_MIN_CAPACITY. */
 void speiz_encoder_init(speiz_encoder_t *encoder, uint8_t *payload, uint16_t capacity);
 
-/* Returns false, and changes nothing, if the sample needs a new chunk: this one is full, or the
- * clock went back or more than UINT32_MAX ahead. The first sample of a chunk is always accepted. */
+/* Returns false, and changes nothing, if the sample needs a new chunk. */
 bool speiz_encoder_add(speiz_encoder_t *encoder, uint64_t time, int32_t value);
 
-/* Returns the payload size, 0 if there are no samples. The next sample starts a new payload in the
- * same buffer. `first_time` stays until then. */
+/* Returns the payload size. The next sample starts a new payload in the same buffer. */
 uint16_t speiz_encoder_finish(speiz_encoder_t *encoder);
 
 void speiz_decoder_init(speiz_decoder_t *decoder, const uint8_t *payload, uint16_t payload_size,
                         uint64_t first_time);
 
-/* Returns 1 if there is another sample, 0 at the end, -1 if the payload ends too early. Other
- * damage gives wrong samples, so check the CRC of the chunk first. After -1 there are no more
- * samples. */
+/* Returns 1, 0 at the end, or -1 if the payload ends too early. */
 int speiz_decoder_next(speiz_decoder_t *decoder, uint64_t *time, int32_t *value);
 
 #endif

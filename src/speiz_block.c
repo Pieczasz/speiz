@@ -30,7 +30,6 @@ static uint32_t exponent_of(uint32_t power_of_two) {
   return exponent;
 }
 
-/* Both sizes are powers of two, so their exponents fit in one byte. */
 static uint8_t settings_of(const speiz_flash_t *flash) {
   return (uint8_t)(exponent_of(flash->prog_size) << 5 | exponent_of(flash->block_size));
 }
@@ -71,5 +70,5 @@ speiz_block_state_t speiz_block_header_decode(const speiz_flash_t *flash,
   return SPEIZ_BLOCK_VALID;
 }
 
-/* The counter wraps, so "newer" means less than half the number range ahead. */
+/* The numbers wrap around. */
 bool speiz_block_seq_newer(uint32_t a, uint32_t b) { return a != b && a - b < 0x80000000u; }

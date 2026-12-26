@@ -8,7 +8,7 @@
 
 static uint32_t bytes_for(uint32_t bits) { return (bits + 7) / 8; }
 
-/* 0, -1, 1, -2, 2 become 0, 1, 2, 3, 4, so small changes in both directions are small numbers. */
+/* 0, -1, 1, -2, 2 become 0, 1, 2, 3, 4. */
 static uint32_t zigzag(uint32_t change) { return (change << 1) ^ (0u - (change >> 31)); }
 static uint32_t unzigzag(uint32_t number) { return (number >> 1) ^ (0u - (number & 1u)); }
 

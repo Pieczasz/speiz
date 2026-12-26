@@ -26,8 +26,8 @@ static inline uint64_t get_le64(const uint8_t *p) {
   return (uint64_t)get_le32(p) | ((uint64_t)get_le32(p + 4) << 32);
 }
 
-/* A varint has 7 bits of a number in every byte, highest first, and only its last byte has a clear
- * top bit. This one is written backwards, so that it ends right before `end`. Returns its start. */
+/* A varint holds 7 bits per byte, and only its last byte has a clear top bit. This one is written
+ * so that it ends right before `end`. Returns its start. */
 static inline uint8_t *put_varint_before(uint8_t *end, uint64_t number) {
   *--end = (uint8_t)(number & 0x7F);
   while (number > 0x7F) {
@@ -37,7 +37,7 @@ static inline uint8_t *put_varint_before(uint8_t *end, uint64_t number) {
   return end;
 }
 
-/* Reads at most `max_size` bytes. Returns the start of the next field. */
+/* Returns the start of the next field. */
 static inline const uint8_t *get_varint(const uint8_t *p, uint32_t max_size, uint64_t *number) {
   *number = 0;
   while (max_size > 0) {

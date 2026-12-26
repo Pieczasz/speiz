@@ -15,14 +15,14 @@ typedef struct speiz_block_header {
   uint32_t boot_id;
   uint64_t first_time;
   uint32_t schema_hash;
-  uint32_t crc; /* filled in by speiz_block_header_decode */
+  uint32_t crc; /* set by speiz_block_header_decode */
 } speiz_block_header_t;
 
 typedef enum speiz_block_state {
   SPEIZ_BLOCK_VALID,
   SPEIZ_BLOCK_NONE, /* erased or damaged */
   SPEIZ_BLOCK_UNSUPPORTED,
-  SPEIZ_BLOCK_OTHER_SETTINGS, /* written with another block_size or prog_size */
+  SPEIZ_BLOCK_OTHER_SETTINGS,
   SPEIZ_BLOCK_READ_ERROR,
 } speiz_block_state_t;
 

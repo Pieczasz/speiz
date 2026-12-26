@@ -17,8 +17,7 @@ enum {
   OFFSET_PAYLOAD_SIZE = 6, /* a varint, and the time since the block was started is the next one */
 };
 
-/* The clock can be set back while a block is in use, so small numbers in both directions stay
- * small: 0, -1, 1, -2, 2 become 0, 1, 2, 3, 4. */
+/* 0, -1, 1, -2, 2 become 0, 1, 2, 3, 4, because the clock can be set back. */
 static uint64_t zigzag(uint64_t change) { return (change << 1) ^ (0u - (change >> 63)); }
 static uint64_t unzigzag(uint64_t number) { return (number >> 1) ^ (0u - (number & 1u)); }
 
@@ -33,8 +32,7 @@ bool speiz_chunk_fits(const speiz_flash_t *flash, uint32_t header_size, uint32_t
          speiz_chunk_size_on_flash(flash, header_size + payload_size) <= space;
 }
 
-/* The checksum of the block header goes in too, so a chunk only counts in the block that it was
- * written for. An erase that fails can leave old chunks behind. */
+/* Includes the checksum of the block, so chunks left behind by a failed erase do not count. */
 static uint32_t finish_crc(uint32_t payload_crc, const speiz_block_header_t *block_header,
                            const uint8_t *first, const uint8_t *end) {
   return speiz_crc32c(payload_crc ^ block_header->crc, first, (size_t)(end - first));
@@ -71,7 +69,7 @@ static int read_payload_crc(const speiz_flash_t *flash, uint32_t block,
   return size;
 }
 
-/* Returns 1 if there is a valid chunk right at `place`, 0 if not, -1 if it cannot be read. */
+/* Returns 1 if there is a valid chunk, 0 if not, -1 if the flash cannot be read. */
 static int check(const speiz_flash_t *flash, const speiz_place_t *place,
                  speiz_chunk_header_t *header) {
   uint8_t bytes[SPEIZ_FLASH_PART_SIZE] = {0};
@@ -94,7 +92,7 @@ static int check(const speiz_flash_t *flash, const speiz_place_t *place,
   header->first_time = place->block_header.first_time + unzigzag(time);
   header->payload_off = place->off + (uint32_t)(end - bytes);
 
-  /* A CRC alone accepts some erased and zeroed flash, so the size has to make sense first. */
+  /* The checksum alone would accept some erased or zeroed flash. */
   if (!speiz_chunk_fits(flash, header->payload_off, header->payload_size, flash->block_size)) {
     return 0;
   }

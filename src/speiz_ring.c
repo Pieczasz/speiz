@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "speiz_ring.h"
 
-/* Chunk sizes are rounded with a mask, because a Cortex-M0 has no instruction to divide. */
 static bool is_power_of_two(uint32_t number) { return number != 0 && (number & (number - 1)) == 0; }
 
 static bool is_usable(const speiz_flash_t *flash) {
@@ -20,7 +19,6 @@ static speiz_block_state_t read_header(const speiz_flash_t *flash, uint32_t bloc
   return speiz_block_header_decode(flash, bytes, header);
 }
 
-/* Block 0 comes after SPEIZ_RING_NO_BLOCK. */
 static uint32_t block_after(const speiz_flash_t *flash, uint32_t block) {
   return block + 1 < flash->block_count ? block + 1 : 0;
 }
@@ -60,7 +58,7 @@ int speiz_ring_scan(speiz_ring_t *ring, const speiz_flash_t *flash) {
   return 0;
 }
 
-/* Data of another format version is kept, so that going back to that firmware still works. */
+/* Blocks of another format version are kept, so that going back to that firmware still works. */
 static int find_block_to_erase(const speiz_ring_t *ring, uint32_t *block) {
   *block = ring->tried_block;
   for (uint32_t i = 0; i < ring->flash->block_count; i++) {
@@ -109,15 +107,13 @@ int speiz_ring_advance(speiz_ring_t *ring, uint32_t boot_id, uint64_t first_time
     }
   }
 
-  /* The block may still hold a valid header, so its number must not be used again. */
+  /* The block may still hold a valid header with this number. */
   ring->tried_block = block;
   ring->next_seq++;
   return SPEIZ_RING_WRITE_FAILED;
 }
 
-/* The numbers decide, not the order on the chip. The protected block is skipped when blocks are
- * erased, and a block that could not be erased keeps its old header. Both can lie between newer
- * blocks. Reading stops at the newest number, so it ends even if the numbers make no sense. */
+/* Newer blocks are not always next to each other, because some blocks are skipped. */
 int speiz_ring_next_block(const speiz_ring_t *ring, speiz_place_t *place) {
   const speiz_flash_t *flash = ring->flash;
   const uint32_t too_far = ring->next_seq - place->block_header.block_seq;
