@@ -5,6 +5,7 @@
 
 #include "flash_ram.h"
 #include "speiz_log.h"
+#include "speiz_reader.h"
 #include "unity.h"
 
 #define BLOCK_SIZE 256u
@@ -84,33 +85,33 @@ static inline void save_in_new_block(uint32_t number) {
 }
 
 static inline void read_all(content_t *content) {
-  speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-  speiz_chunk_header_t header;
+  speiz_reader_t reader;
   uint32_t count = 0;
   int found;
 
+  speiz_reader_init(&reader, &flash);
   content->blocks = 0;
-  while ((found = speiz_log_next(&log_, &cursor, &header)) == 1) {
+  while ((found = speiz_reader_next(&reader)) == 1) {
     uint8_t payload[MAX_PAYLOAD];
-    uint32_t number = (uint32_t)header.first_time;
+    uint32_t number = (uint32_t)reader.chunk.first_time;
 
-    TEST_ASSERT_EQUAL_UINT8(series_of(number), header.series);
-    TEST_ASSERT_EQUAL_UINT16(payload_size_of(number), header.payload_size);
-    TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, cursor.place.block, header.payload_off, payload,
-                                        header.payload_size));
-    for (uint32_t i = 0; i < header.payload_size; i++) {
+    TEST_ASSERT_EQUAL_UINT8(series_of(number), reader.chunk.series);
+    TEST_ASSERT_EQUAL_UINT16(payload_size_of(number), reader.chunk.payload_size);
+    TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, reader.place.block, reader.chunk.payload_off,
+                                        payload, reader.chunk.payload_size));
+    for (uint32_t i = 0; i < reader.chunk.payload_size; i++) {
       TEST_ASSERT_EQUAL_HEX8(payload_byte(number, i), payload[i]);
     }
 
     TEST_ASSERT_LESS_THAN_UINT32(MAX_CHUNKS, count);
     content->number[count] = number;
-    content->boot[count] = header.boot_id;
-    content->block[count] = cursor.place.block;
+    content->boot[count] = reader.chunk.boot_id;
+    content->block[count] = reader.place.block;
     content->blocks += count == 0 || content->block[count] != content->block[count - 1];
     count++;
   }
   TEST_ASSERT_EQUAL_INT(0, found);
-  TEST_ASSERT_EQUAL_INT(0, speiz_log_next(&log_, &cursor, &header));
+  TEST_ASSERT_EQUAL_INT(0, speiz_reader_next(&reader));
   content->chunks = count;
 }
 

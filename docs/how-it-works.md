@@ -31,13 +31,14 @@ Each file only uses files above it. Read the `.h` first, then the `.c`, then the
 | | **Storage** | |
 | 2 | `speiz_bytes.h` | Puts numbers into bytes and gets them back |
 | 3 | `speiz_crc32c` | Checksum, notices damaged data |
-| 4 | `speiz_block` | The header at the start of a block |
+| 4 | `speiz_block` | The header at the start of a block, and the order of the blocks |
 | 5 | `speiz_chunk` | The header of a chunk, and finding the next valid chunk |
-| 6 | `speiz_log` | Puts it together: open, append, read, and which block is erased next |
+| 6 | `speiz_reader` | Goes through all chunks, from the oldest to the newest |
+| 7 | `speiz_log` | Decides where to write: open, append, and which block is erased next |
 | | **Compression** | |
-| 7 | `speiz_bits` | Writes and reads single bits |
-| 8 | `speiz_rlgr` | Stores small numbers in few bits |
-| 9 | `speiz_codec` | Turns samples into small numbers, and those into a payload |
+| 8 | `speiz_bits` | Writes and reads single bits |
+| 9 | `speiz_rlgr` | Stores small numbers in few bits |
+| 10 | `speiz_codec` | Turns samples into small numbers, and those into a payload |
 
 Storage and compression do not know each other. The public API will connect them.
 
@@ -59,7 +60,7 @@ times only the change of the step. Sensors change slowly, so these are mostly 0 
 **The device starts** (`speiz_log_open`). The newest block with a chunk is searched. Then all its
 chunks are read, and writing continues behind them.
 
-**Data is read** (`speiz_log_next`). Blocks in the order of their numbers, and in each block one
+**Data is read** (`speiz_reader_next`). Blocks in the order of their numbers, and in each block one
 chunk after the other.
 
 ## Why it works this way

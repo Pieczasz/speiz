@@ -2,6 +2,7 @@
 #include "flash_ram.h"
 #include "speiz_codec.h"
 #include "speiz_log.h"
+#include "speiz_reader.h"
 
 #include <assert.h>
 #include <string.h>
@@ -46,17 +47,17 @@ static void decode(uint32_t block, const speiz_chunk_header_t *header) {
 }
 
 static speiz_chunk_header_t read_all(void) {
-  speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-  speiz_chunk_header_t header;
+  speiz_reader_t reader;
   uint32_t chunks = 0;
   int found;
 
-  while ((found = speiz_log_next(&log_, &cursor, &header)) == 1) {
+  speiz_reader_init(&reader, &flash);
+  while ((found = speiz_reader_next(&reader)) == 1) {
     assert(++chunks < sizeof memory);
-    decode(cursor.place.block, &header);
+    decode(reader.place.block, &reader.chunk);
   }
   assert(found == 0);
-  return cursor.last;
+  return reader.chunk;
 }
 
 /* speiz never uses a number twice. If it still happens, only one of the blocks is read. */

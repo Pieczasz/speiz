@@ -62,10 +62,11 @@ static void test_series_that_cannot_be_stored_are_refused(void) {
   header.series++;
   TEST_ASSERT_EQUAL_INT(-1, append_zeros(header));
 
-  speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-  TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log_, &cursor, &header));
-  TEST_ASSERT_EQUAL_UINT8(SPEIZ_CHUNK_MAX_SERIES, header.series);
-  TEST_ASSERT_EQUAL_INT(0, speiz_log_next(&log_, &cursor, &header));
+  speiz_reader_t reader;
+  speiz_reader_init(&reader, &flash);
+  TEST_ASSERT_EQUAL_INT(1, speiz_reader_next(&reader));
+  TEST_ASSERT_EQUAL_UINT8(SPEIZ_CHUNK_MAX_SERIES, reader.chunk.series);
+  TEST_ASSERT_EQUAL_INT(0, speiz_reader_next(&reader));
 }
 
 static void test_chunks_fill_a_block_to_the_last_byte(void) {
@@ -94,7 +95,7 @@ static int append_at(uint64_t time) {
 static void test_every_time_comes_back_exactly(void) {
   const uint64_t times[] = {0, 1, 1000, INT64_MAX, (uint64_t)INT64_MAX + 1, UINT64_MAX};
   const uint32_t count = sizeof times / sizeof times[0];
-  speiz_chunk_header_t header;
+  speiz_reader_t reader;
 
   for (uint32_t block_start = 0; block_start < count; block_start++) {
     setUp();
@@ -104,12 +105,12 @@ static void test_every_time_comes_back_exactly(void) {
       TEST_ASSERT_EQUAL_INT(0, append_at(times[i]));
     }
 
-    speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-    TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log_, &cursor, &header));
-    TEST_ASSERT_EQUAL_HEX64(times[block_start], header.first_time);
+    speiz_reader_init(&reader, &flash);
+    TEST_ASSERT_EQUAL_INT(1, speiz_reader_next(&reader));
+    TEST_ASSERT_EQUAL_HEX64(times[block_start], reader.chunk.first_time);
     for (uint32_t i = 0; i < count; i++) {
-      TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log_, &cursor, &header));
-      TEST_ASSERT_EQUAL_HEX64(times[i], header.first_time);
+      TEST_ASSERT_EQUAL_INT(1, speiz_reader_next(&reader));
+      TEST_ASSERT_EQUAL_HEX64(times[i], reader.chunk.first_time);
     }
     TEST_ASSERT_EQUAL_UINT32(1, ram.erase_calls);
   }

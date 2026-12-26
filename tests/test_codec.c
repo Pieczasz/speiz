@@ -3,6 +3,7 @@
 #include "random.h"
 #include "speiz_codec.h"
 #include "speiz_log.h"
+#include "speiz_reader.h"
 #include "unity.h"
 
 #include <string.h>
@@ -265,7 +266,7 @@ static void test_samples_survive_on_flash(void) {
   speiz_flash_ram_t ram;
   speiz_flash_t flash;
   speiz_log_t log;
-  speiz_chunk_header_t found;
+  speiz_reader_t reader;
 
   speiz_flash_ram_init(&ram, &flash, flash_memory, 512, 2, 4);
   TEST_ASSERT_EQUAL_INT(0, speiz_log_open(&log, &flash, 1));
@@ -278,11 +279,12 @@ static void test_samples_survive_on_flash(void) {
                                  .first_time = encoder.first_time};
   TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log, &header, chunk));
 
-  speiz_log_cursor_t cursor = speiz_log_begin(&log);
-  TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log, &cursor, &found));
-  flash.read(flash.ctx, cursor.place.block, found.payload_off, payload, found.payload_size);
-  encoder.first_time = found.first_time;
-  check_reading_returns(samples, 16, found.payload_size);
+  speiz_reader_init(&reader, &flash);
+  TEST_ASSERT_EQUAL_INT(1, speiz_reader_next(&reader));
+  flash.read(flash.ctx, reader.place.block, reader.chunk.payload_off, payload,
+             reader.chunk.payload_size);
+  encoder.first_time = reader.chunk.first_time;
+  check_reading_returns(samples, 16, reader.chunk.payload_size);
 }
 
 int main(void) {

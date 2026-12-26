@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "flash_ram.h"
 #include "speiz_log.h"
+#include "speiz_reader.h"
 
 #include <assert.h>
 #include <stddef.h>
@@ -70,21 +71,21 @@ static uint32_t count_lost_blocks(void) {
 }
 
 static void check(uint32_t blocks_may_be_lost) {
-  speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-  speiz_chunk_header_t header;
+  speiz_reader_t reader;
   uint32_t next_number = 0;
   int found;
 
   for (uint32_t number = 0; number < chunk_count; number++) {
     chunks[number].found = false;
   }
-  while ((found = speiz_log_next(&log_, &cursor, &header)) == 1) {
-    uint32_t number = (uint32_t)header.first_time;
-    expect_right_content(cursor.place.block, &header, number);
+  speiz_reader_init(&reader, &flash);
+  while ((found = speiz_reader_next(&reader)) == 1) {
+    uint32_t number = (uint32_t)reader.chunk.first_time;
+    expect_right_content(reader.place.block, &reader.chunk, number);
     assert(number >= next_number && !chunks[number].lost);
     next_number = number + 1;
     chunks[number].found = true;
-    chunks[number].block = cursor.place.block;
+    chunks[number].block = reader.place.block;
   }
   assert(found == 0);
   assert(count_lost_blocks() <= blocks_may_be_lost);

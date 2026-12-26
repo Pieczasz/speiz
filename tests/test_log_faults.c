@@ -11,12 +11,12 @@ void setUp(void) { new_chip(BLOCK_COUNT, 4); }
 void tearDown(void) {}
 
 static uint8_t *payload_on_flash(uint32_t number) {
-  speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-  speiz_chunk_header_t header;
+  speiz_reader_t reader;
+  speiz_reader_init(&reader, &flash);
   do {
-    TEST_ASSERT_EQUAL_INT(1, speiz_log_next(&log_, &cursor, &header));
-  } while (header.first_time != number);
-  return memory + cursor.place.block * BLOCK_SIZE + header.payload_off;
+    TEST_ASSERT_EQUAL_INT(1, speiz_reader_next(&reader));
+  } while (reader.chunk.first_time != number);
+  return memory + reader.place.block * BLOCK_SIZE + reader.chunk.payload_off;
 }
 
 static void expect_ascending_numbers(void) {
@@ -325,18 +325,18 @@ static void test_reading_continues_after_a_read_error(void) {
   read_all(&before);
 
   for (uint32_t reads = 0; !ram.read_error_armed; reads++) {
-    speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-    speiz_chunk_header_t header;
+    speiz_reader_t reader;
     uint32_t errors = 0;
     uint32_t count = 0;
     int found;
 
+    speiz_reader_init(&reader, &flash);
     speiz_flash_ram_fail_read_after(&ram, reads);
-    while ((found = speiz_log_next(&log_, &cursor, &header)) != 0) {
+    while ((found = speiz_reader_next(&reader)) != 0) {
       if (found == -1) {
         errors++;
       } else {
-        TEST_ASSERT_EQUAL_UINT32(before.number[count], (uint32_t)header.first_time);
+        TEST_ASSERT_EQUAL_UINT32(before.number[count], (uint32_t)reader.chunk.first_time);
         count++;
       }
     }
@@ -643,11 +643,11 @@ static void test_only_the_same_chunk_counts_as_a_copy(void) {
     TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log_, &header, chunk));
   }
 
-  speiz_log_cursor_t cursor = speiz_log_begin(&log_);
-  speiz_chunk_header_t header;
-  while (speiz_log_next(&log_, &cursor, &header) == 1) {
-    TEST_ASSERT_EQUAL_UINT64(chunks[found].first_time, header.first_time);
-    TEST_ASSERT_EQUAL(chunks[found].second_try, header.second_try);
+  speiz_reader_t reader;
+  speiz_reader_init(&reader, &flash);
+  while (speiz_reader_next(&reader) == 1) {
+    TEST_ASSERT_EQUAL_UINT64(chunks[found].first_time, reader.chunk.first_time);
+    TEST_ASSERT_EQUAL(chunks[found].second_try, reader.chunk.second_try);
     found++;
   }
   TEST_ASSERT_EQUAL_UINT32(count - 1, found);
