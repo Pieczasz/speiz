@@ -142,8 +142,8 @@ Some C that looks strange at first:
 | torn | Half written or half erased, because the power failed |
 
 Functions that look for something return 1 if they found it, 0 if there is nothing, and -1 if the
-flash cannot be read or was written with other settings. `speiz_chunk_write` returns 1, 0 if there
-is no room, or -1. `speiz_log_open` and `speiz_log_append` return 0 if it worked and -1 if not.
+flash cannot be read or was written with other settings. `speiz_log_open` and `speiz_log_append`
+return 0 if it worked and -1 if not.
 
 ## What happens on flash
 
@@ -152,9 +152,10 @@ is no room, or -1. `speiz_log_open` and `speiz_log_append` return 0 if it worked
 1. The header goes in front of the payload, where 18 bytes are kept free for it. It is put together
    from its end to its start, because its size depends on the numbers in it. It starts with a
    checksum over both.
-2. The chunk is written and then searched for, like a reader would do it. Only if it is found, it
-   counts as saved (`save_chunk`). The search starts behind the last valid chunk, because the new
-   bytes can complete a half written chunk in front of them, and then a reader misses the new one.
+2. The chunk is written and then searched for, like a reader would do it (`save_chunk`). It counts
+   as saved if it is found, whatever `prog` returned. The search starts behind the last valid chunk,
+   because the new bytes can complete a half written chunk in front of them, and then a reader
+   misses the new one.
 3. If it does not fit in the block, or is not found, the next block is erased and gets a header
    (`start_block`). Then the chunk is tried again there. That block is usually the oldest one.
 
@@ -164,7 +165,9 @@ that was started last, behind everything in it. If the list of series has change
 restarts, a new block is started instead.
 
 **Data is read** (`speiz_reader_next`). The blocks are read in the order of their numbers, and in
-each block one chunk after the other. Damaged places are skipped. Chunks can be saved in between.
+each block one chunk after the other. Damaged places are skipped. Chunks can be saved in between,
+but read the payload of a chunk before that, because its block may be erased. After a read error
+the next call tries the same place again.
 
 The log remembers two blocks, `current` and `newest_block`, and two places in `current`. Usually the
 blocks are the same, and the places too:
@@ -193,8 +196,9 @@ A reader continues at `current.off`. The next chunk goes to `write_off`, behind 
 | The power fails during a write | The checksum is wrong, so the reader skips the chunk. The next one is written behind it |
 | The power fails at every start, in a new block | The block with the newest chunk is never erased, so this costs at most the oldest block. The next chunk goes behind the damage, so the new block is only erased again when it is full |
 | Erasing fails and leaves old chunks behind | The checksum of a chunk includes the one of its block, so they do not count |
-| Writing a chunk fails, but it is readable | The second try is marked (`second_try`), and the reader skips the copy |
+| A chunk is written, but reading it back fails | It is saved again. The second try is marked (`second_try`), and the reader skips the copy |
 | The connection to the flash breaks | Before a block is erased, its header is read. If that fails, nothing is erased. If only writing fails, speiz stops after 4 failed blocks until the log is opened again. Then the same 4 blocks are tried, so the rest of the history stays |
+| The chip was not ready when the log was opened, so blocks looked erased | Before a block is erased, its number is checked. If it is newer than all blocks that were found, nothing is erased until the log is opened again |
 | A firmware update uses other flash settings or another format | Both are in every block header, and speiz refuses to open if they are different |
 | The clock is set back | A new chunk is started. The order comes from the block numbers and the place in the block, not from the time |
 | The clock starts at 0 after a restart | Every chunk has a boot number (`boot_id`), so it is clear which times belong together |

@@ -24,8 +24,9 @@ typedef struct speiz_flash {
   uint32_t block_count; /* at least 2, better 4, because blocks wear out */
   uint16_t prog_size;   /* smallest unit that can be written: 1, 2, 4, 8, 16 or 32 bytes */
 
-  /* `off` and `len` can be odd. Damaged data is not an error, the checksums notice it. Wait here
-   * while the chip is busy. After a restart it may still be erasing. */
+  /* `off` and `len` can be odd. Wait here while the chip is busy, after a restart it may still be
+   * erasing. Damaged data is not an error, the checksums notice it. But return an error if the chip
+   * does not answer (check its ID), because then all its data looks erased. */
   int (*read)(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t len);
 
   /* `off` and `len` are multiples of prog_size. Many chips cannot write across the end of a page,

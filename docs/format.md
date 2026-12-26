@@ -64,9 +64,10 @@ To find all chunks of a block:
    Continue `prog_size` bytes further.
 4. Stop when the rest of the block is erased. This is where speiz writes the next chunk.
 
-If writing a chunk fails, speiz writes it again into another block and sets the second-try bit. Both
-copies may be readable. Skip a chunk with this bit if the chunk that was read before it, also in
-another block, has the same series, first time, boot number and `crc32c(0, payload)`.
+If speiz cannot read a chunk back after writing it, it writes the chunk again into another block and
+sets the second-try bit. Later both copies may be readable. Skip a chunk with this bit if the chunk
+that was read before it, also in another block, has the same series, first time, boot number and
+`crc32c(0, payload)`.
 
 ## Payload
 
