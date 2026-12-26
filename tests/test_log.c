@@ -278,6 +278,44 @@ static void test_block_of_another_series_list_is_not_continued(void) {
   TEST_ASSERT_EQUAL_UINT32_ARRAY(blocks, after.block, 3);
 }
 
+static void read_while_saving(uint32_t saved_per_read) {
+  speiz_reader_t reader;
+  uint32_t saved = 0;
+
+  setUp();
+  open_log();
+  speiz_reader_init(&reader, &flash);
+  for (uint32_t i = 0; i < 30; i++) {
+    uint32_t last = (uint32_t)reader.chunk.first_time;
+    save_range(saved + 1, saved + saved_per_read);
+    saved += saved_per_read;
+    TEST_ASSERT_EQUAL_INT(1, speiz_reader_next(&reader));
+    if (saved_per_read == 1) {
+      TEST_ASSERT_EQUAL_UINT32(last + 1, (uint32_t)reader.chunk.first_time);
+    }
+    TEST_ASSERT_GREATER_THAN_UINT32(last, (uint32_t)reader.chunk.first_time);
+  }
+
+  /* From here on it reads the same as a new reader. */
+  uint32_t last = (uint32_t)reader.chunk.first_time;
+  read_all(&after);
+  for (uint32_t i = 0; i < after.chunks; i++) {
+    if (after.number[i] > last) {
+      TEST_ASSERT_EQUAL_INT(1, speiz_reader_next(&reader));
+      TEST_ASSERT_EQUAL_UINT32(after.number[i], (uint32_t)reader.chunk.first_time);
+    }
+  }
+  TEST_ASSERT_EQUAL_INT(0, speiz_reader_next(&reader));
+}
+
+/* An upload takes long, so in the meantime chunks are saved, and the block that is being read may
+ * even be erased. */
+static void test_chunks_can_be_saved_while_reading(void) {
+  for (uint32_t saved_per_read = 1; saved_per_read <= 20; saved_per_read++) {
+    read_while_saving(saved_per_read);
+  }
+}
+
 static const uint32_t MANY_READS = 10000;
 
 static void start_counting_reads(void) { speiz_flash_ram_fail_read_after(&ram, MANY_READS); }
@@ -319,6 +357,7 @@ int main(void) {
   RUN_TEST(test_boots_are_counted_across_blocks);
   RUN_TEST(test_new_block_after_127_restarts);
   RUN_TEST(test_block_of_another_series_list_is_not_continued);
+  RUN_TEST(test_chunks_can_be_saved_while_reading);
   RUN_TEST(test_opening_and_reading_need_few_reads);
   return UNITY_END();
 }
