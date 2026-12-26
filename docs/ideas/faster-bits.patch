@@ -1,8 +1,8 @@
 diff --git a/src/speiz_bits.c b/src/speiz_bits.c
-index 172d0ea..8633c6d 100644
+index 172d0ea..c6579b7 100644
 --- a/src/speiz_bits.c
 +++ b/src/speiz_bits.c
-@@ -1,32 +1,52 @@
+@@ -1,32 +1,53 @@
  /* SPDX-License-Identifier: MIT */
  #include "speiz_bits.h"
  
@@ -11,11 +11,10 @@ index 172d0ea..8633c6d 100644
  void speiz_put_bits(speiz_bit_writer_t *writer, uint32_t value, uint32_t count) {
    while (count > 0) {
 -    count--;
--    int32_t index = writer->bits_used / 8;
--    uint8_t *byte = &writer->first[writer->direction * index];
+     int32_t index = writer->bits_used / 8;
+     uint8_t *byte = &writer->first[writer->direction * index];
 -    uint32_t bit_in_byte = writer->bits_used % 8u;
 -    if (bit_in_byte == 0) {
-+    uint8_t *byte = writer->first + writer->direction * (writer->bits_used / 8);
 +    uint32_t free_bits = 8 - writer->bits_used % 8u;
 +    uint32_t part = smaller(count, free_bits);
 +    if (free_bits == 8) {
@@ -84,7 +83,7 @@ index 8459db2..f20349c 100644
 +
  #endif
 diff --git a/src/speiz_rlgr.c b/src/speiz_rlgr.c
-index 15e60c6..4828707 100644
+index 4434969..d798021 100644
 --- a/src/speiz_rlgr.c
 +++ b/src/speiz_rlgr.c
 @@ -64,12 +64,9 @@ static void put_number(speiz_rlgr_t *rlgr, speiz_bit_writer_t *writer, uint32_t

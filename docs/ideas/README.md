@@ -1,7 +1,7 @@
 # Ideas for more speed
 
-speiz is made to use little flash, RAM and code. Speed comes after that, so these ideas can wait until
-after 1.0. Until then, code that is easy to read wins.
+speiz is made to use little flash, RAM and code. Speed comes after that, so these ideas can wait
+until after 1.0. Until then, code that is easy to read wins.
 
 The numbers are instructions on a simulated Cortex-M0, measured in December 2026. They are not real
 speeds. Measure again on a real board before choosing.
@@ -18,7 +18,7 @@ in the current byte. The bytes on flash stay the same.
 | Read, air temperature | 248 | 226 |
 | Read, compressor pressure | 562 | 423 |
 | Read, car battery voltage | 518 | 343 |
-| Add, slowest sample | 2408 | 842 |
+| Add, slowest possible sample | 3345 | 1100 |
 
 Reading a whole 64 KB log took 22% fewer instructions. It costs about 100 bytes of code. All tests
 passed, with full coverage.
