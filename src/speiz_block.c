@@ -4,9 +4,7 @@
 #include "speiz_bytes.h"
 #include "speiz_crc32c.h"
 
-#include <string.h>
-
-static const uint8_t MAGIC[4] = {'S', 'P', 'E', 'Z'};
+#define MAGIC 0x5A455053u /* "SPEZ" */
 
 enum {
   OFFSET_MAGIC = 0,
@@ -38,7 +36,7 @@ int speiz_block_header_write(const speiz_flash_t *flash, uint32_t block,
                              const speiz_block_header_t *header) {
   uint8_t bytes[SPEIZ_BLOCK_HEADER_SIZE];
 
-  memcpy(bytes + OFFSET_MAGIC, MAGIC, sizeof MAGIC);
+  put_le32(bytes + OFFSET_MAGIC, MAGIC);
   bytes[OFFSET_MAJOR] = SPEIZ_FORMAT_MAJOR;
   bytes[OFFSET_MINOR] = SPEIZ_FORMAT_MINOR;
   bytes[OFFSET_SETTINGS] = settings_of(flash);
@@ -59,8 +57,7 @@ speiz_block_state_t speiz_block_header_read(const speiz_flash_t *flash, uint32_t
     return SPEIZ_BLOCK_READ_ERROR;
   }
   uint32_t crc = get_le32(bytes + OFFSET_CRC);
-  if (memcmp(bytes + OFFSET_MAGIC, MAGIC, sizeof MAGIC) != 0 ||
-      crc != speiz_crc32c(0, bytes, OFFSET_CRC)) {
+  if (get_le32(bytes + OFFSET_MAGIC) != MAGIC || crc != speiz_crc32c(0, bytes, OFFSET_CRC)) {
     return SPEIZ_BLOCK_NONE;
   }
   if (bytes[OFFSET_MAJOR] != SPEIZ_FORMAT_MAJOR) {
