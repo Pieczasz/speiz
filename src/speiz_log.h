@@ -5,7 +5,9 @@
 #include "speiz_chunk.h"
 #include "speiz_ring.h"
 
-#define SPEIZ_LOG_MAX_FAILED_BLOCKS 3u
+/* Enough for two broken blocks next to each other. If the power failed between them, the second one
+ * fails, then both are tried again. */
+#define SPEIZ_LOG_MAX_FAILED_BLOCKS 4u
 
 typedef struct speiz_log {
   speiz_ring_t ring;

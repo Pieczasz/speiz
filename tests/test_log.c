@@ -536,6 +536,24 @@ static void test_chunk_after_a_read_error_in_a_new_header_is_not_lost(void) {
   TEST_ASSERT_EQUAL_UINT32(large, numbers_after[count - 1]);
 }
 
+static void test_restart_between_two_broken_blocks_does_not_stop_saving(void) {
+  uint32_t number = 1;
+  open_log();
+  do {
+    append_ok(number++, 1);
+  } while (BLOCK_SIZE - log_.write_off >= 68);
+
+  speiz_flash_ram_break_blocks(&ram, 1u << 1 | 1u << 2,
+                               SPEIZ_FLASH_RAM_PROG_FAILS_BEHIND_THE_START);
+  const uint32_t block_start = 1 + SPEIZ_BLOCK_HEADER_SIZE / 4;
+  speiz_flash_ram_cut_power_after(&ram, 2 * block_start);
+  TEST_ASSERT_EQUAL_INT(-1, append(23));
+  speiz_flash_ram_power_on(&ram);
+  open_log();
+  TEST_ASSERT_EQUAL_UINT32(2, log_.ring.newest.block);
+  append_ok(23, 20);
+}
+
 static void test_every_opening_allows_the_same_number_of_failed_blocks(void) {
   speiz_flash_ram_break_blocks(&ram, 0xF, SPEIZ_FLASH_RAM_PROG_FAILS);
   for (uint32_t i = 1; i <= 3; i++) {
@@ -1082,6 +1100,7 @@ int main(void) {
   RUN_TEST(test_reading_continues_after_a_read_error);
   RUN_TEST(test_two_good_blocks_are_enough_to_keep_saving);
   RUN_TEST(test_chunk_after_a_read_error_in_a_new_header_is_not_lost);
+  RUN_TEST(test_restart_between_two_broken_blocks_does_not_stop_saving);
   RUN_TEST(test_every_opening_allows_the_same_number_of_failed_blocks);
   RUN_TEST(test_broken_connection_does_not_erase_the_history);
   RUN_TEST(test_failing_writes_never_erase_the_newest_block);
