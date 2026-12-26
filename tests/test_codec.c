@@ -289,7 +289,7 @@ static void test_random_bytes_never_break_the_reader(void) {
 
 static void test_samples_survive_on_flash(void) {
   static uint8_t flash_memory[2 * 512];
-  static uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + 64];
+  static uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + 64 + 3]; /* 3 is prog_size - 1 */
   speiz_flash_ram_t ram;
   speiz_flash_t flash;
   speiz_log_t log;
