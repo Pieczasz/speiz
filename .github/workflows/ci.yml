@@ -71,6 +71,24 @@ jobs:
       - run: gcc --version
       - run: make coverage
 
+  fuzz:
+    name: Fuzzing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: clang --version
+      - run: make -j3 fuzz
+      - name: Keep the input that broke something
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failing-inputs
+          path: |
+            build/fuzz/crash-*
+            build/fuzz/timeout-*
+            build/fuzz/leak-*
+            build/fuzz/oom-*
+
   cmake:
     name: CMake package builds
     runs-on: ubuntu-latest
