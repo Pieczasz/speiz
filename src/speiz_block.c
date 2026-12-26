@@ -56,8 +56,8 @@ speiz_block_state_t speiz_block_header_read(const speiz_flash_t *flash, uint32_t
   if (flash->read(flash->ctx, block, 0, bytes, sizeof bytes) != 0) {
     return SPEIZ_BLOCK_READ_ERROR;
   }
-  uint32_t crc = GET_LE32(bytes + OFFSET_CRC);
-  if (GET_LE32(bytes + OFFSET_MAGIC) != MAGIC || crc != speiz_crc32c(0, bytes, OFFSET_CRC)) {
+  if (GET_LE32(bytes + OFFSET_MAGIC) != MAGIC ||
+      GET_LE32(bytes + OFFSET_CRC) != speiz_crc32c(0, bytes, OFFSET_CRC)) {
     return SPEIZ_BLOCK_NONE;
   }
   if (bytes[OFFSET_MAJOR] != SPEIZ_FORMAT_MAJOR) {
@@ -71,6 +71,6 @@ speiz_block_state_t speiz_block_header_read(const speiz_flash_t *flash, uint32_t
   header->boot_id = GET_LE32(bytes + OFFSET_BOOT_ID);
   header->first_time = get_le64(bytes + OFFSET_FIRST_TIME);
   header->schema_hash = GET_LE32(bytes + OFFSET_SCHEMA_HASH);
-  header->crc = crc;
+  header->crc = GET_LE32(bytes + OFFSET_CRC);
   return SPEIZ_BLOCK_VALID;
 }
