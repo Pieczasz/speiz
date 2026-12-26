@@ -67,8 +67,8 @@ static uint32_t checksum(uint32_t payload_crc, const speiz_block_header_t *block
   return speiz_crc32c(payload_crc ^ block_header->crc, fields, (size_t)(end - fields));
 }
 
-uint8_t *speiz_chunk_seal(uint8_t *payload, const speiz_chunk_header_t *header,
-                          const speiz_block_header_t *block_header) {
+uint8_t *speiz_chunk_put_header(uint8_t *payload, const speiz_chunk_header_t *header,
+                                const speiz_block_header_t *block_header) {
   uint32_t payload_crc = speiz_crc32c(0, payload, header->payload_size);
   uint8_t *fields = put_fields(payload, header, block_header);
   uint8_t *start = fields - CRC_SIZE;

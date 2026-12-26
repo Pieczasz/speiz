@@ -39,7 +39,7 @@ void setUp(void) {
   for (uint32_t i = 0; i < PAYLOAD_SIZE; i++) {
     payload[i] = (uint8_t)i;
   }
-  chunk = speiz_chunk_seal(payload, &EXAMPLE, &BLOCK_HEADER);
+  chunk = speiz_chunk_put_header(payload, &EXAMPLE, &BLOCK_HEADER);
   place = (speiz_place_t){.block_header = BLOCK_HEADER};
 }
 void tearDown(void) {}
@@ -49,7 +49,7 @@ static int find_from(uint32_t off) {
   return speiz_chunk_find(&flash, &place, &found);
 }
 
-static void test_seal_writes_every_field_right_before_the_payload(void) {
+static void test_every_field_is_written_right_before_the_payload(void) {
   const uint8_t expected[HEADER_SIZE - 4] = {
       0xA1,       /* series, and restarts follow */
       0xE5,       /* second try, restarts */
@@ -85,7 +85,7 @@ static void check_header_size(uint64_t time_since_block, uint16_t payload_size, 
                                        .boot_id = BLOCK_HEADER.boot_id + restarts,
                                        .payload_size = payload_size};
   setUp();
-  chunk = speiz_chunk_seal(payload, &header, &BLOCK_HEADER);
+  chunk = speiz_chunk_put_header(payload, &header, &BLOCK_HEADER);
   TEST_ASSERT_EQUAL_UINT32(expected, payload - chunk);
 
   flash.prog(flash.ctx, 0, OFFSET, chunk, expected + payload_size);
@@ -167,7 +167,7 @@ static void test_chunk_is_found_behind_damage_anywhere(void) {
   const speiz_chunk_header_t header = {
       .first_time = 1001, .boot_id = BLOCK_HEADER.boot_id, .payload_size = 32 - 7};
   const uint32_t off = OFFSET + 64;
-  chunk = speiz_chunk_seal(payload, &header, &BLOCK_HEADER);
+  chunk = speiz_chunk_put_header(payload, &header, &BLOCK_HEADER);
   flash.prog(flash.ctx, 0, off, chunk, 32);
 
   for (uint32_t damaged = OFFSET; damaged < off; damaged++) {
@@ -236,7 +236,7 @@ static void test_search_continues_after_a_read_error(void) {
 
 int main(void) {
   UNITY_BEGIN();
-  RUN_TEST(test_seal_writes_every_field_right_before_the_payload);
+  RUN_TEST(test_every_field_is_written_right_before_the_payload);
   RUN_TEST(test_crc_covers_payload_block_and_header);
   RUN_TEST(test_written_chunk_is_valid);
   RUN_TEST(test_header_is_as_small_as_its_numbers_allow);
