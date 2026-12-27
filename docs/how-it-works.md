@@ -103,7 +103,7 @@ the functions are used. Files without a folder are in `src/`.
 **Compression**
 
 8. `speiz_bits` writes single bits to RAM, and reads them from flash. It can also go backwards,
-   because the times grow from the end of the buffer.
+   because the times of a payload start at its end.
 9. `speiz_rlgr` writes small numbers in few bits, see [from samples to bits](#from-samples-to-bits).
 10. `speiz_codec` turns samples into small numbers, and those into a payload.
 
@@ -245,8 +245,21 @@ same numbers and learns the same, so a payload only stores the k and r that it s
 code, k is `low_bits` and r is `run_bits`. They are `number_level / 8` and `run_level / 8`, so they
 change slowly.
 
-If `speiz_encoder_add` returns false, the sample needs a new chunk: finish the old one, save it, and
-add the same sample again. The public API will do this later.
+A payload is complete after every sample, so it can be saved at any time. New values belong behind
+the old ones and new times in front of the old ones, so `speiz_encoder_add` makes a gap in the
+middle, and closes what is left of it:
+
+```
+| values --> | <-- times |                  before
+| values --> |       gap       | <-- times |
+| values -----> | <----- times |            after
+```
+
+The end of a run is not known yet when it starts, so the 0 for a full run is written at once. If the
+run ends earlier, its length is written over that 0.
+
+`speiz_encoder_has_room` tells if one more sample fits. If not, the payload has to be saved first,
+and `speiz_encoder_restart` starts the next one. The public API will do this later.
 
 ## What it does not promise
 

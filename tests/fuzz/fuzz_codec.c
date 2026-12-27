@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_CAPACITY 4096u
+#define MAX_SIZE 4096u
 #define MAX_SAMPLE_SIZE 9u
 
 typedef struct sample {
@@ -14,7 +14,7 @@ typedef struct sample {
   int32_t value;
 } sample_t;
 
-static uint8_t chip[SPEIZ_BLOCK_HEADER_SIZE + MAX_CAPACITY];
+static uint8_t chip[SPEIZ_BLOCK_HEADER_SIZE + MAX_SIZE];
 static sample_t samples[SPEIZ_CHUNK_MAX_SAMPLES];
 
 /* Puts the payload at the end of a block, so the flash returns an error if too much is read. */
@@ -40,25 +40,25 @@ static uint32_t decode(speiz_chunk_header_t chunk, const uint8_t *payload) {
 }
 
 static void expect_same_after_encoding(const sample_t *expected, uint32_t count,
-                                       uint16_t capacity) {
-  uint8_t *payload = malloc(capacity); /* so that the sanitizer notices every byte outside */
-  speiz_encoder_t encoder;
-  uint32_t added = 0;
+                                       uint32_t max_size) {
+  uint8_t *payload = malloc(max_size); /* so that the sanitizer notices every byte outside */
+  speiz_encoder_t encoder = {0};
 
   assert(payload != NULL);
-  speiz_encoder_init(&encoder, payload, capacity);
-  while (added < count &&
-         speiz_encoder_add(&encoder, expected[added].time, expected[added].value)) {
-    added++;
+  for (uint32_t i = 0; i < count; i++) {
+    const uint8_t *end = payload + speiz_encoder_size(&encoder);
+    if (!speiz_encoder_has_room(&encoder, expected[i].time, max_size)) {
+      break;
+    }
+    speiz_encoder_add(&encoder, payload, end, expected[i].time, expected[i].value);
   }
-  assert(added > 0);
+  assert(encoder.samples > 0);
 
-  uint16_t size = speiz_encoder_finish(&encoder);
-  const speiz_chunk_header_t chunk = {
-      .first_time = encoder.first_time, .samples = encoder.samples, .payload_size = size};
-  assert(size > 0 && size <= capacity && encoder.samples == added);
-  assert(decode(chunk, payload) == added);
-  for (uint32_t i = 0; i < added; i++) {
+  const speiz_chunk_header_t chunk = {.first_time = encoder.first_time,
+                                      .samples = encoder.samples,
+                                      .payload_size = (uint16_t)speiz_encoder_size(&encoder)};
+  assert(decode(chunk, payload) == encoder.samples);
+  for (uint32_t i = 0; i < encoder.samples; i++) {
     assert(samples[i].time == expected[i].time && samples[i].value == expected[i].value);
   }
   free(payload);
@@ -73,11 +73,11 @@ static void fuzz_payload(const uint8_t *data, size_t size, uint8_t samples_minus
 
   memcpy(decoded, samples, sizeof decoded);
   if (count > 0) {
-    expect_same_after_encoding(decoded, count, MAX_CAPACITY);
+    expect_same_after_encoding(decoded, count, MAX_SIZE);
   }
 }
 
-static void fuzz_samples(const uint8_t *data, size_t size, uint8_t extra_capacity) {
+static void fuzz_samples(const uint8_t *data, size_t size, uint8_t extra_size) {
   sample_t chosen[SPEIZ_CHUNK_MAX_SAMPLES] = {0};
   uint64_t time = 0;
   uint32_t count = 0;
@@ -92,13 +92,12 @@ static void fuzz_samples(const uint8_t *data, size_t size, uint8_t extra_capacit
     size -= MAX_SAMPLE_SIZE;
   }
   if (count > 0) {
-    uint16_t capacity = (uint16_t)(SPEIZ_CODEC_MIN_CAPACITY + 4u * extra_capacity);
-    expect_same_after_encoding(chosen, count, capacity);
+    expect_same_after_encoding(chosen, count, SPEIZ_CODEC_MAX_GROWTH + 4u * extra_size);
   }
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
-  if (size < 3 || size > MAX_CAPACITY) {
+  if (size < 3 || size > MAX_SIZE) {
     return -1;
   }
   if (data[0] % 2 == 0) {

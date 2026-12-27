@@ -96,26 +96,23 @@ void speiz_rlgr_put(speiz_rlgr_t *rlgr, speiz_bit_writer_t *writer, uint32_t num
     put_number(rlgr, writer, number);
     change_run_level(rlgr, number == 0 ? AFTER_ZERO : AFTER_NOT_ZERO);
   } else if (number == 0) {
+    if (rlgr->zeros == 0) {
+      speiz_put_bits(writer, 0, 1); /* a full run, as long as no other number ends it */
+    }
     rlgr->zeros++;
     if (rlgr->zeros == 1u << run_bits) {
-      speiz_put_bits(writer, 0, 1);
       rlgr->zeros = 0;
       change_run_level(rlgr, AFTER_FULL_RUN);
     }
   } else {
+    if (rlgr->zeros > 0) {
+      writer->bits_used--; /* the run did not get full, so its 0 is written over */
+    }
     speiz_put_bits(writer, 1, 1);
     speiz_put_bits(writer, rlgr->zeros, run_bits);
     rlgr->zeros = 0;
     put_number(rlgr, writer, number - 1); /* it is not 0, so it can be stored as one less */
     change_run_level(rlgr, AFTER_BROKEN_RUN);
-  }
-}
-
-/* Writes the open run as a full one. The decoder stops after the last sample anyway. */
-void speiz_rlgr_finish(speiz_rlgr_t *rlgr, speiz_bit_writer_t *writer) {
-  if (rlgr->zeros > 0) {
-    speiz_put_bits(writer, 0, 1);
-    rlgr->zeros = 0;
   }
 }
 

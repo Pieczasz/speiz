@@ -21,6 +21,7 @@ static speiz_rlgr_t rlgr;
 static speiz_bit_writer_t writer;
 
 static void start(void) {
+  rlgr.zeros = 0;
   writer = (speiz_bit_writer_t){.first = bytes, .direction = SPEIZ_FORWARDS};
   speiz_rlgr_put_levels(&rlgr, &writer);
 }
@@ -53,7 +54,6 @@ static void write_and_check(const uint32_t *list, uint32_t count) {
   for (uint32_t i = 0; i < count; i++) {
     speiz_rlgr_put(&rlgr, &writer, list[i]);
   }
-  speiz_rlgr_finish(&rlgr, &writer);
   check_reading_returns(list, count);
 }
 
@@ -76,6 +76,14 @@ static void test_format_of_a_long_list_stays_the_same(void) {
   write_and_check(numbers, MAX_NUMBERS);
   TEST_ASSERT_EQUAL_UINT16(1267, writer.bits_used);
   TEST_ASSERT_EQUAL_HEX32(0x43A3F95C, speiz_crc32c(0, bytes, (1267 + 7) / 8));
+}
+
+static void test_list_is_complete_after_every_number(void) {
+  for (uint32_t i = 0; i < MAX_NUMBERS; i++) {
+    numbers[i] = next_random() % 16 == 0 ? next_random() : 0;
+    speiz_rlgr_put(&rlgr, &writer, numbers[i]);
+    check_reading_returns(numbers, i + 1);
+  }
 }
 
 static void test_zeros_take_almost_no_space(void) {
@@ -107,7 +115,6 @@ static void test_longest_run_is_limited(void) {
     speiz_rlgr_put(&rlgr, &writer, 0);
   }
   speiz_rlgr_put(&rlgr, &writer, 9);
-  speiz_rlgr_finish(&rlgr, &writer);
   TEST_ASSERT_EQUAL_UINT8(120 - 6, rlgr.run_level);
 
   speiz_bit_reader_t reader = start_reading();
@@ -126,7 +133,6 @@ static void test_one_number_never_takes_more_than_the_maximum(void) {
       rlgr = (speiz_rlgr_t){.run_level = (uint8_t)run_level, .number_level = (uint8_t)number_level};
       writer.bits_used = 0;
       speiz_rlgr_put(&rlgr, &writer, UINT32_MAX);
-      speiz_rlgr_finish(&rlgr, &writer);
       most_bits = writer.bits_used > most_bits ? writer.bits_used : most_bits;
     }
   }
@@ -149,6 +155,7 @@ int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_format_stays_the_same);
   RUN_TEST(test_format_of_a_long_list_stays_the_same);
+  RUN_TEST(test_list_is_complete_after_every_number);
   RUN_TEST(test_zeros_take_almost_no_space);
   RUN_TEST(test_levels_continue_after_a_new_start);
   RUN_TEST(test_largest_numbers_survive);

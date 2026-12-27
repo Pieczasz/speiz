@@ -4,7 +4,7 @@
 
 #include "speiz_bits.h"
 
-/* The most that one put and the finish after it can write: 1 + 15 + 16 + 32 bits. */
+/* The most that one put can write: 1 + 15 + 16 + 32 bits. */
 #define SPEIZ_RLGR_MAX_BITS 64u
 
 /* Adaptive run-length and Golomb-Rice coding, after H. Malvar, DCC 2006. It writes small numbers in
@@ -15,11 +15,11 @@ typedef struct speiz_rlgr {
   uint16_t zeros;       /* writing: zeros in the open run, reading: zeros still to return */
 } speiz_rlgr_t;
 
-/* A list of numbers starts with the levels. Clear the struct before the first list, the next ones
- * continue with the levels it has reached. */
+/* A list of numbers starts with the levels. Clear the struct before the first list, and only
+ * `zeros` before the next ones, they continue with the levels it has reached. A list is complete
+ * after every put. */
 void speiz_rlgr_put_levels(speiz_rlgr_t *rlgr, speiz_bit_writer_t *writer);
 void speiz_rlgr_put(speiz_rlgr_t *rlgr, speiz_bit_writer_t *writer, uint32_t number);
-void speiz_rlgr_finish(speiz_rlgr_t *rlgr, speiz_bit_writer_t *writer);
 
 void speiz_rlgr_get_levels(speiz_rlgr_t *rlgr, speiz_bit_reader_t *reader);
 uint32_t speiz_rlgr_get(speiz_rlgr_t *rlgr, speiz_bit_reader_t *reader);
