@@ -4,9 +4,8 @@
 #include "speiz_bytes.h"
 #include "speiz_crc32c.h"
 
-#include <string.h>
-
-#define PART_SIZE 20u /* bytes per read, enough for the largest chunk header */
+#define PART_SIZE 20u  /* bytes per read, enough for the largest chunk header */
+#define WRITE_SIZE 32u /* bytes per write, and no write crosses a multiple of it */
 #define CRC_SIZE 4u
 #define RESTARTS_FOLLOW 0x80u       /* in the series byte: the restarts byte exists */
 #define SECOND_TRY_BIT 0x80u        /* in the restarts byte */
@@ -70,21 +69,43 @@ static uint32_t checksum(uint32_t payload_crc, const speiz_block_header_t *block
   return speiz_crc32c(payload_crc ^ block_header->crc, fields, (size_t)(end - fields));
 }
 
-bool speiz_chunk_write(const speiz_flash_t *flash, const speiz_place_t *place, uint32_t off,
-                       speiz_chunk_header_t *header, uint8_t *payload) {
-  uint8_t *fields = put_fields(payload, header, &place->block_header);
-  uint8_t *start = fields - CRC_SIZE;
-  uint32_t size = (uint32_t)(payload - start) + header->payload_size;
-  uint32_t padded_size = size_on_flash(flash, size);
+/* Writes the header, the payload and FF up to the next program unit, as if they were one buffer. */
+static void write_parts(const speiz_flash_t *flash, uint32_t block, uint32_t off,
+                        const uint8_t *next, const speiz_chunk_header_t *header,
+                        const uint8_t *payload) {
+  uint64_t aligned[WRITE_SIZE / 8]; /* see the comment at `prog` in speiz.h */
+  uint8_t *part = (uint8_t *)aligned;
+  uint32_t payload_end = header->payload_off + header->payload_size;
+  uint32_t end = size_on_flash(flash, payload_end);
 
-  if (padded_size > flash->block_size - off) {
+  while (off < end) {
+    uint32_t used = 0;
+    do {
+      if (off == header->payload_off) {
+        next = payload;
+      }
+      part[used] = off < payload_end ? *next++ : ERASED_BYTE;
+      used++;
+      off++;
+    } while (off < end && off % WRITE_SIZE != 0);
+    (void)flash->prog(flash->ctx, block, off - used, part, used);
+  }
+}
+
+bool speiz_chunk_write(const speiz_flash_t *flash, const speiz_place_t *place, uint32_t off,
+                       speiz_chunk_header_t *header, const uint8_t *payload) {
+  uint8_t bytes[SPEIZ_CHUNK_MAX_HEADER_SIZE];
+  uint8_t *end = bytes + sizeof bytes;
+  uint8_t *fields = put_fields(end, header, &place->block_header);
+  uint8_t *start = fields - CRC_SIZE;
+
+  header->payload_off = off + (uint32_t)(end - start);
+  if (size_on_flash(flash, header->payload_off + header->payload_size) > flash->block_size) {
     return false;
   }
   header->payload_crc = speiz_crc32c(0, payload, header->payload_size);
-  put_le32(start, checksum(header->payload_crc, &place->block_header, fields, payload));
-  memset(start + size, ERASED_BYTE, padded_size - size);
-  header->payload_off = off + (uint32_t)(payload - start);
-  (void)flash->prog(flash->ctx, place->block, off, start, padded_size);
+  put_le32(start, checksum(header->payload_crc, &place->block_header, fields, end));
+  write_parts(flash, place->block, off, start, header, payload);
   return true;
 }
 

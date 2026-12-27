@@ -24,11 +24,10 @@ typedef struct speiz_chunk_header {
 
 bool speiz_chunk_fits(const speiz_flash_t *flash, uint32_t payload_off, uint32_t payload_size);
 
-/* Writes a chunk at `off` in the block of `place`. In front of `payload`
- * SPEIZ_CHUNK_MAX_HEADER_SIZE bytes are free for the header, and behind it prog_size - 1. Returns
- * false if there is no room. Only speiz_chunk_find shows whether writing worked. */
+/* Writes a chunk at `off` in the block of `place`. Returns false if there is no room. Only
+ * speiz_chunk_find shows whether writing worked. */
 bool speiz_chunk_write(const speiz_flash_t *flash, const speiz_place_t *place, uint32_t off,
-                       speiz_chunk_header_t *header, uint8_t *payload);
+                       speiz_chunk_header_t *header, const uint8_t *payload);
 
 /* Moves `place` behind the next valid chunk. Returns 1, 0 if there is none and `place` is where the
  * erased rest begins, or -1 if the flash cannot be read. */

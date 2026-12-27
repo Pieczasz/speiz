@@ -17,21 +17,20 @@ const char *speiz_version(void);
 
 #define SPEIZ_MIN_BLOCK_SIZE 128u
 
-/* The functions return 0 on success. If a block cannot be written, speiz tries another one. */
+/* Your flash. speiz uses all of its blocks in turn. The functions return 0 on success. They never
+ * get more than 32 bytes at once, and stay inside of the block. */
 typedef struct speiz_flash {
   void *ctx;            /* handed to every call, for your own use */
-  uint32_t block_size;  /* a power of two, and at least SPEIZ_MIN_BLOCK_SIZE bytes */
-  uint32_t block_count; /* at least 2, better 4, because blocks wear out */
+  uint32_t block_size;  /* what one erase clears: a power of two, at least SPEIZ_MIN_BLOCK_SIZE */
+  uint32_t block_count; /* at least 2, but then one broken block stops the saving */
   uint16_t prog_size;   /* smallest unit that can be written: 1, 2, 4, 8, 16 or 32 bytes */
 
-  /* `off` and `len` can be odd. Wait here while the chip is busy, after a restart it may still be
-   * erasing. Damaged data is not an error, the checksums notice it. But return an error if the chip
-   * does not answer (check its ID), because then all its data looks erased. */
+  /* Wait while the chip is busy, it may still be erasing from before a restart. A chip that does
+   * not answer looks erased, so return an error if you notice that. `off` and `len` can be odd. */
   int (*read)(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t len);
 
-  /* `off` and `len` are multiples of prog_size. Many chips cannot write across the end of a page,
-   * often 256 bytes, so split there. `buf` can start at an odd address, so use memcpy to get whole
-   * words from it. */
+  /* Never crosses a multiple of 32, so also not the end of a page. `off` and `len` are multiples of
+   * prog_size, and `buf` is aligned to 8 bytes. speiz checks itself what it has written. */
   int (*prog)(void *ctx, uint32_t block, uint32_t off, const void *buf, uint32_t len);
 
   /* Afterwards the whole block must read as 0xFF. */

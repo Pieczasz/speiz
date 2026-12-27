@@ -19,6 +19,7 @@ static int read_bytes(void *ctx, uint32_t block, uint32_t off, void *buf, uint32
 
 static int prog_bytes(void *ctx, uint32_t block, uint32_t off, const void *buf, uint32_t len) {
   (void)ctx;
+  TEST_ASSERT_EQUAL_UINT32(0, (uintptr_t)buf % 8);
   TEST_ASSERT_EQUAL_UINT32(3, block);
   memcpy(bytes + off, buf, len);
   return result;

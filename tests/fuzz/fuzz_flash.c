@@ -73,10 +73,10 @@ static bool a_number_is_used_twice(void) {
 }
 
 static void append_and_find_it(void) {
-  uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + 1 + SPEIZ_BLOCK_HEADER_SIZE] = {0};
+  const uint8_t payload = 0;
   speiz_chunk_header_t header = {.first_time = FIRST_TIME, .payload_size = 1, .series = 7};
 
-  if (speiz_log_append(&log_, &header, chunk) == 0 && !a_number_is_used_twice()) {
+  if (speiz_log_append(&log_, &header, &payload) == 0 && !a_number_is_used_twice()) {
     speiz_chunk_header_t newest = read_all();
     assert(newest.first_time == FIRST_TIME && newest.series == 7);
   }

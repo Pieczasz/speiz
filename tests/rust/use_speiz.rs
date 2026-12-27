@@ -35,7 +35,7 @@ struct ChunkHeader {
 
 extern "C" {
     fn speiz_log_open(log: *mut Log, flash: *const Flash, schema_hash: u32) -> c_int;
-    fn speiz_log_append(log: *mut Log, header: *mut ChunkHeader, chunk: *mut u8) -> c_int;
+    fn speiz_log_append(log: *mut Log, header: *mut ChunkHeader, payload: *const u8) -> c_int;
 }
 
 extern "C" fn read(ctx: *mut c_void, block: u32, off: u32, buf: *mut c_void, len: u32) -> c_int {
@@ -71,14 +71,13 @@ fn main() {
     };
 
     let mut log: Log = [0; 16];
-    let mut chunk = *b"18 free bytes herehello";
     let mut header = ChunkHeader {
         first_time: 0x1122334455667788,
         payload_size: 5,
         ..Default::default()
     };
     assert_eq!(unsafe { speiz_log_open(&mut log, &flash, 0) }, 0);
-    assert_eq!(unsafe { speiz_log_append(&mut log, &mut header, chunk.as_mut_ptr()) }, 0);
+    assert_eq!(unsafe { speiz_log_append(&mut log, &mut header, b"hello".as_ptr()) }, 0);
 
     assert_eq!(&chip[0][..2], b"SP");
     assert_eq!(chip[0][16..24], 0x1122334455667788u64.to_le_bytes());

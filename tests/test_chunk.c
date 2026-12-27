@@ -15,8 +15,7 @@
 #define OFFSET 32u
 
 static uint8_t memory[BLOCK_SIZE * BLOCK_COUNT];
-static uint8_t buffer[SPEIZ_CHUNK_MAX_HEADER_SIZE + PAYLOAD_SIZE + 31];
-static uint8_t *const payload = buffer + SPEIZ_CHUNK_MAX_HEADER_SIZE;
+static uint8_t payload[PAYLOAD_SIZE];
 static const uint8_t *const chunk = memory + OFFSET;
 static speiz_flash_ram_t ram;
 static speiz_flash_t flash;
@@ -199,6 +198,21 @@ static void test_long_damage_is_skipped_with_few_reads(void) {
   TEST_ASSERT_EQUAL_UINT32(OFFSET + damaged, place.off);
 }
 
+/* The fake flash checks that they never cross a multiple of 32. */
+static void test_chunk_is_written_with_as_few_writes_as_possible(void) {
+  for (uint32_t off = OFFSET; off <= OFFSET + 32; off++) {
+    for (uint16_t payload_size = 1; payload_size <= 100; payload_size++) {
+      const speiz_chunk_header_t header = {
+          .first_time = 1000, .boot_id = 7, .payload_size = payload_size};
+      const uint32_t last = off + 7 + payload_size - 1u;
+      setUp();
+      TEST_ASSERT_TRUE(write_at(off, header));
+      TEST_ASSERT_EQUAL_UINT32(last / 32 - off / 32 + 1, ram.prog_calls);
+      TEST_ASSERT_EQUAL_INT(1, find_from(off));
+    }
+  }
+}
+
 static void test_chunk_is_padded_to_whole_program_units(void) {
   const uint32_t size = 7 + 10;
   for (uint16_t prog_size = 1; prog_size <= 32; prog_size *= 2) {
@@ -272,6 +286,7 @@ int main(void) {
   RUN_TEST(test_search_ends_at_the_unit_where_the_erased_rest_begins);
   RUN_TEST(test_chunk_is_found_behind_damage_anywhere);
   RUN_TEST(test_long_damage_is_skipped_with_few_reads);
+  RUN_TEST(test_chunk_is_written_with_as_few_writes_as_possible);
   RUN_TEST(test_chunk_is_padded_to_whole_program_units);
   RUN_TEST(test_chunk_needs_room_for_all_its_program_units);
   RUN_TEST(test_payload_sizes_that_fit);

@@ -24,8 +24,7 @@ typedef struct speiz_log {
  * are wrong or reading fails. */
 int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema_hash);
 
-/* `chunk` is SPEIZ_CHUNK_MAX_HEADER_SIZE free bytes, the payload, then prog_size - 1 free bytes.
- * Sets `boot_id` and `second_try`. Returns 0, or -1 if the chunk is not saved. */
-int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *chunk);
+/* Saves a chunk. Sets `boot_id` and `second_try`. Returns 0, or -1 if the chunk is not saved. */
+int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, const uint8_t *payload);
 
 #endif

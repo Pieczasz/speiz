@@ -14,6 +14,13 @@ static speiz_flash_t flash;
 void setUp(void) { speiz_flash_ram_init(&ram, &flash, memory, BLOCK_SIZE, BLOCK_COUNT, 1); }
 void tearDown(void) {}
 
+/* From aligned memory, like speiz does it. */
+static int prog(uint32_t block, uint32_t off, const void *data, uint32_t len) {
+  uint64_t aligned[32 / 8] = {0};
+  memcpy(aligned, data, len);
+  return flash.prog(flash.ctx, block, off, aligned, len);
+}
+
 static bool block_is_erased(uint32_t block) {
   uint8_t content[BLOCK_SIZE], erased[BLOCK_SIZE];
   memset(erased, 0xFF, sizeof erased);
@@ -37,7 +44,7 @@ static void test_programmed_data_reads_back(void) {
   const uint8_t written[4] = {0x12, 0x34, 0x56, 0x78};
   uint8_t read_back[4];
 
-  TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, 1, 100, written, sizeof written));
+  TEST_ASSERT_EQUAL_INT(0, prog(1, 100, written, sizeof written));
   TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, 1, 100, read_back, sizeof read_back));
   TEST_ASSERT_EQUAL_HEX8_ARRAY(written, read_back, sizeof written);
 }
@@ -46,8 +53,8 @@ static void test_programming_can_only_clear_bits(void) {
   const uint8_t first = 0xF0, second = 0x0F;
   uint8_t result;
 
-  flash.prog(flash.ctx, 0, 0, &first, 1);
-  flash.prog(flash.ctx, 0, 0, &second, 1);
+  prog(0, 0, &first, 1);
+  prog(0, 0, &second, 1);
   flash.read(flash.ctx, 0, 0, &result, 1);
   TEST_ASSERT_EQUAL_HEX8(0x00, result);
 }
@@ -56,7 +63,7 @@ static void test_programming_touches_only_its_own_bytes(void) {
   const uint8_t data[2] = {0x00, 0x00};
   uint8_t around[4];
 
-  flash.prog(flash.ctx, 2, 1, data, sizeof data);
+  prog(2, 1, data, sizeof data);
   flash.read(flash.ctx, 2, 0, around, sizeof around);
   TEST_ASSERT_EQUAL_HEX8(0xFF, around[0]);
   TEST_ASSERT_EQUAL_HEX8(0x00, around[1]);
@@ -70,9 +77,9 @@ static void test_erase_restores_one_whole_block_and_no_other(void) {
   const uint8_t zero = 0x00;
   uint8_t in_block_2;
 
-  flash.prog(flash.ctx, 1, 0, &zero, 1);
-  flash.prog(flash.ctx, 1, BLOCK_SIZE - 1, &zero, 1);
-  flash.prog(flash.ctx, 2, 0, &zero, 1);
+  prog(1, 0, &zero, 1);
+  prog(1, BLOCK_SIZE - 1, &zero, 1);
+  prog(2, 0, &zero, 1);
 
   TEST_ASSERT_EQUAL_INT(0, flash.erase(flash.ctx, 1));
   TEST_ASSERT_TRUE(block_is_erased(1));
@@ -83,7 +90,7 @@ static void test_erase_restores_one_whole_block_and_no_other(void) {
 static void test_a_block_that_does_not_exist_is_refused(void) {
   uint8_t byte = 0;
   TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.read(flash.ctx, BLOCK_COUNT, 0, &byte, 1));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.prog(flash.ctx, BLOCK_COUNT, 0, &byte, 1));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, prog(BLOCK_COUNT, 0, &byte, 1));
   TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.erase(flash.ctx, BLOCK_COUNT));
 }
 
@@ -91,7 +98,7 @@ static void test_reaching_past_the_end_of_a_block_is_refused(void) {
   uint8_t bytes[2] = {0, 0};
   TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, 0, BLOCK_SIZE - 2, bytes, 2));
   TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.read(flash.ctx, 0, BLOCK_SIZE - 1, bytes, 2));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.prog(flash.ctx, 0, BLOCK_SIZE - 1, bytes, 2));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, prog(0, BLOCK_SIZE - 1, bytes, 2));
   TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.read(flash.ctx, 0, 0xFFFFFFFFu, bytes, 2));
   TEST_ASSERT_TRUE(block_is_erased(0));
   TEST_ASSERT_TRUE(block_is_erased(1));
@@ -101,10 +108,10 @@ static void test_writes_must_be_whole_program_units(void) {
   const uint8_t data[8] = {0};
   speiz_flash_ram_init(&ram, &flash, memory, BLOCK_SIZE, BLOCK_COUNT, 4);
 
-  TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, 0, 8, data, 4));
-  TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, 0, 16, data, 8));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.prog(flash.ctx, 0, 30, data, 4));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.prog(flash.ctx, 0, 32, data, 3));
+  TEST_ASSERT_EQUAL_INT(0, prog(0, 8, data, 4));
+  TEST_ASSERT_EQUAL_INT(0, prog(0, 16, data, 8));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, prog(0, 30, data, 4));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, prog(0, 32, data, 3));
 }
 
 static void test_counters_count_the_work_done(void) {
@@ -114,11 +121,11 @@ static void test_counters_count_the_work_done(void) {
   TEST_ASSERT_EQUAL_UINT32(0, ram.prog_calls);
   TEST_ASSERT_EQUAL_UINT32(0, ram.erase_calls);
 
-  flash.prog(flash.ctx, 0, 0, data, 8);
-  flash.prog(flash.ctx, 0, 8, data, 2);
+  prog(0, 0, data, 8);
+  prog(0, 8, data, 2);
   flash.erase(flash.ctx, 3);
   flash.read(flash.ctx, 0, 0, &byte, 1);
-  flash.prog(flash.ctx, BLOCK_COUNT, 0, data, 1);
+  prog(BLOCK_COUNT, 0, data, 1);
 
   TEST_ASSERT_EQUAL_UINT32(2, ram.prog_calls);
   TEST_ASSERT_EQUAL_UINT32(10, ram.prog_bytes);
@@ -131,15 +138,15 @@ static void test_strict_mode_refuses_a_second_write_to_the_same_unit(void) {
   uint8_t stored[4];
   ram.strict = true;
 
-  TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, 0, 0, first, 4));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.prog(flash.ctx, 0, 0, second, 4));
-  TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, 0, 4, second, 4));
+  TEST_ASSERT_EQUAL_INT(0, prog(0, 0, first, 4));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, prog(0, 0, second, 4));
+  TEST_ASSERT_EQUAL_INT(0, prog(0, 4, second, 4));
 
   flash.read(flash.ctx, 0, 0, stored, 4);
   TEST_ASSERT_EQUAL_HEX8_ARRAY(first, stored, 4);
 
   TEST_ASSERT_EQUAL_INT(0, flash.erase(flash.ctx, 0));
-  TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, 0, 0, second, 4));
+  TEST_ASSERT_EQUAL_INT(0, prog(0, 0, second, 4));
 }
 
 static void test_power_cut_stops_a_write_in_the_middle(void) {
@@ -148,10 +155,10 @@ static void test_power_cut_stops_a_write_in_the_middle(void) {
   speiz_flash_ram_init(&ram, &flash, memory, BLOCK_SIZE, BLOCK_COUNT, 4);
 
   speiz_flash_ram_cut_power_after(&ram, 3);
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.prog(flash.ctx, 1, 0, data, sizeof data));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, prog(1, 0, data, sizeof data));
 
   TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.read(flash.ctx, 1, 0, stored, sizeof stored));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.prog(flash.ctx, 1, 32, data, 4));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, prog(1, 32, data, 4));
   TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.erase(flash.ctx, 1));
 
   speiz_flash_ram_power_on(&ram);
@@ -163,15 +170,15 @@ static void test_power_cut_stops_a_write_in_the_middle(void) {
     TEST_ASSERT_EQUAL_HEX8(0xFF, stored[i]);
   }
 
-  TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, 1, 12, data, 4));
+  TEST_ASSERT_EQUAL_INT(0, prog(1, 12, data, 4));
 }
 
 static void test_power_cut_counts_across_several_writes(void) {
   const uint8_t data[4] = {0};
 
   speiz_flash_ram_cut_power_after(&ram, 6);
-  TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, 0, 0, data, 4));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.prog(flash.ctx, 0, 4, data, 4));
+  TEST_ASSERT_EQUAL_INT(0, prog(0, 0, data, 4));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, prog(0, 4, data, 4));
   TEST_ASSERT_EQUAL_UINT32(6, ram.prog_bytes);
 }
 
@@ -179,7 +186,7 @@ static void test_power_cut_during_an_erase_leaves_the_block_as_it_was(void) {
   const uint8_t zero = 0x00;
   uint8_t stored;
 
-  flash.prog(flash.ctx, 2, 0, &zero, 1);
+  prog(2, 0, &zero, 1);
   speiz_flash_ram_cut_power_after(&ram, 0);
   TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.erase(flash.ctx, 2));
 
@@ -205,7 +212,7 @@ static void expect_byte(uint32_t block, uint8_t expected) {
 
 static void test_broken_block_fails_in_the_chosen_way(void) {
   const uint8_t data = 0x50;
-  flash.prog(flash.ctx, 1, 0, &data, 1);
+  prog(1, 0, &data, 1);
 
   speiz_flash_ram_break_blocks(&ram, 1u << 1, SPEIZ_FLASH_RAM_ERASE_FAILS);
   TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.erase(flash.ctx, 1));
@@ -217,17 +224,17 @@ static void test_broken_block_fails_in_the_chosen_way(void) {
 
   speiz_flash_ram_break_blocks(&ram, 1u << 1, SPEIZ_FLASH_RAM_PROG_FAILS);
   TEST_ASSERT_EQUAL_INT(0, flash.erase(flash.ctx, 1));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.prog(flash.ctx, 1, 0, &data, 1));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, prog(1, 0, &data, 1));
   expect_byte(1, 0xFF);
 
   speiz_flash_ram_break_blocks(&ram, 1u << 1, SPEIZ_FLASH_RAM_PROG_STORES_A_WRONG_BIT);
-  TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, 1, 0, &data, 1));
+  TEST_ASSERT_EQUAL_INT(0, prog(1, 0, &data, 1));
   expect_byte(1, 0x51);
 
   speiz_flash_ram_break_blocks(&ram, 1u << 1, SPEIZ_FLASH_RAM_PROG_FAILS_BEHIND_THE_START);
   TEST_ASSERT_EQUAL_INT(0, flash.erase(flash.ctx, 1));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.prog(flash.ctx, 1, 1, &data, 1));
-  TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, 1, 0, &data, 1));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, prog(1, 1, &data, 1));
+  TEST_ASSERT_EQUAL_INT(0, prog(1, 0, &data, 1));
   expect_byte(1, 0x50);
 }
 
@@ -237,7 +244,7 @@ static void test_other_blocks_keep_working_next_to_a_broken_one(void) {
        fault++) {
     speiz_flash_ram_break_blocks(&ram, 1u << 1, (speiz_flash_ram_fault_t)fault);
     TEST_ASSERT_EQUAL_INT(0, flash.erase(flash.ctx, 2));
-    TEST_ASSERT_EQUAL_INT(0, flash.prog(flash.ctx, 2, 0, &data, 1));
+    TEST_ASSERT_EQUAL_INT(0, prog(2, 0, &data, 1));
     expect_byte(2, 0x50);
   }
 }
@@ -251,7 +258,7 @@ static void test_torn_write_changes_only_the_unit_in_progress(void) {
   memset(before, 0x00, 8);
   speiz_flash_ram_tear_on_cut(&ram, 1);
   speiz_flash_ram_cut_power_after(&ram, 1);
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.prog(flash.ctx, 0, 0, data, sizeof data));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, prog(0, 0, data, sizeof data));
   speiz_flash_ram_power_on(&ram);
 
   flash.read(flash.ctx, 0, 0, after, sizeof after);
@@ -265,7 +272,7 @@ static void test_torn_erase_leaves_a_mix_of_old_and_erased_bits(void) {
   uint8_t old[BLOCK_SIZE], now[BLOCK_SIZE];
 
   memset(old, 0x0F, sizeof old);
-  flash.prog(flash.ctx, 1, 0, old, sizeof old);
+  memcpy(memory + BLOCK_SIZE, old, sizeof old);
   speiz_flash_ram_tear_on_cut(&ram, 1);
   speiz_flash_ram_cut_power_after(&ram, 0);
   TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.erase(flash.ctx, 1));

@@ -196,7 +196,7 @@ static uint32_t units_until_cut;
 
 static int cut_power_during_a_chunk(void *ctx, uint32_t block, uint32_t off, const void *buf,
                                     uint32_t len) {
-  if (off >= SPEIZ_BLOCK_HEADER_SIZE) {
+  if (off >= SPEIZ_BLOCK_HEADER_SIZE && off == log_.write_off) {
     speiz_flash_ram_cut_power_after(&ram, units_until_cut);
   }
   return prog_only_if_erased(ctx, block, off, buf, len);
@@ -305,17 +305,28 @@ static void test_many_torn_writes_in_a_row_lose_no_saved_chunk(void) {
   }
 }
 
+static uint8_t first_byte;
+
+static int keep_first_byte(void *ctx, uint32_t block, uint32_t off, const void *buf, uint32_t len) {
+  (void)ctx;
+  (void)block;
+  (void)len;
+  if (off == log_.write_off) {
+    first_byte = *(const uint8_t *)buf;
+  }
+  return 0;
+}
+
 static uint8_t first_byte_on_flash(uint32_t number) {
-  uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + MAX_PAYLOAD + 31];
-  uint8_t *payload = chunk + SPEIZ_CHUNK_MAX_HEADER_SIZE;
-  speiz_chunk_header_t header = make_chunk(number, chunk);
+  uint8_t payload[MAX_PAYLOAD];
+  speiz_chunk_header_t header = make_chunk(number, payload);
   speiz_flash_t without_effect = flash;
 
-  without_effect.prog = ignore_prog;
+  without_effect.prog = keep_first_byte;
   header.boot_id = log_.boot_id;
   TEST_ASSERT_TRUE(
       speiz_chunk_write(&without_effect, &log_.current, log_.write_off, &header, payload));
-  return *(payload - (header.payload_off - log_.write_off));
+  return first_byte;
 }
 
 static const uint32_t TORN = 25; /* 33 bytes, so usually its last byte is alone in a unit */
@@ -855,11 +866,11 @@ static void test_only_the_same_chunk_counts_as_a_copy(void) {
 
   open_log();
   for (uint32_t i = 0; i < count; i++) {
-    uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + 4 + 3] = {0};
+    const uint8_t payload[4] = {0};
     speiz_chunk_header_t header = chunks[i];
     log_.boot_id = header.boot_id;
     log_.second_try = header.second_try;
-    TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log_, &header, chunk));
+    TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log_, &header, payload));
   }
 
   speiz_reader_t reader;

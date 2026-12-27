@@ -289,7 +289,6 @@ static void test_random_bytes_never_break_the_reader(void) {
 
 static void test_samples_survive_on_flash(void) {
   static uint8_t flash_memory[2 * 512];
-  static uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + 64 + 3]; /* 3 is prog_size - 1 */
   speiz_flash_ram_t ram;
   speiz_flash_t flash;
   speiz_log_t log;
@@ -297,14 +296,14 @@ static void test_samples_survive_on_flash(void) {
 
   speiz_flash_ram_init(&ram, &flash, flash_memory, 512, 2, 4);
   TEST_ASSERT_EQUAL_INT(0, speiz_log_open(&log, &flash, 1));
-  speiz_encoder_init(&encoder, chunk + SPEIZ_CHUNK_MAX_HEADER_SIZE, 64);
+  speiz_encoder_init(&encoder, payload, 64);
   fill_with_temperatures(1000, 16);
   for (uint32_t i = 0; i < 16; i++) {
     TEST_ASSERT_TRUE(add(samples[i]));
   }
   speiz_chunk_header_t header = {.payload_size = speiz_encoder_finish(&encoder),
                                  .first_time = encoder.first_time};
-  TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log, &header, chunk));
+  TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log, &header, payload));
 
   speiz_reader_init(&reader, &flash);
   TEST_ASSERT_EQUAL_INT(1, speiz_reader_next(&reader));

@@ -85,7 +85,7 @@ the functions are used. Files without a folder are in `src/`.
    [`format.md`](format.md#blocks) shows the fields. It also knows the order: `speiz_block_after` is
    the next block on the chip, and `speiz_block_next` the one that was started next.
 5. `speiz_chunk` handles one chunk, see the table in [`format.md`](format.md#chunks).
-   `speiz_chunk_write` puts a header in front of a payload and writes both at once.
+   `speiz_chunk_write` writes a header and behind it the payload, in parts of at most 32 bytes.
    `speiz_chunk_find` finds the next valid chunk in a block. If a checksum does not fit, it moves
    one program unit further and tries again, because a chunk always starts with a new unit.
 6. `speiz_reader` goes through all chunks, from the oldest to the newest. When a block has no more
@@ -149,14 +149,16 @@ return 0 if it worked and -1 if not.
 
 **A chunk is saved** (`speiz_log_append`).
 
-1. The header goes in front of the payload, where 18 bytes are kept free for it. It is put together
-   from its end to its start, because its size depends on the numbers in it. It starts with a
-   checksum over both.
-2. The chunk is written and then searched for, like a reader would do it (`save_chunk`). It counts
-   as saved if exactly this chunk is found, whatever `prog` returned. The search starts behind the
-   last valid chunk, because the new bytes can complete a half written chunk in front of them, and
-   then a reader misses the new one.
-3. If it does not fit in the block, or is not found, the next block is erased and gets a header
+1. The header is put together from its end to its start, because its size depends on the numbers in
+   it. It starts with a checksum over itself and the payload.
+2. The chunk is written in parts of at most 32 bytes, and no part crosses a multiple of 32
+   (`write_parts`). Many chips cannot write across the end of a page, often 256 bytes, and many need
+   aligned data. This way no `prog` has to care about it.
+3. The chunk is searched for, like a reader would do it (`save_chunk`). It counts as saved if
+   exactly this chunk is found, whatever `prog` returned. The search starts behind the last valid
+   chunk, because the new bytes can complete a half written chunk in front of them, and then a
+   reader misses the new one.
+4. If it does not fit in the block, or is not found, the next block is erased and gets a header
    (`start_block`). Then the chunk is tried again there. That block is usually the oldest one.
 
 **The device starts** (`speiz_log_open`). There is no list of chunks on flash. `find_newest` reads

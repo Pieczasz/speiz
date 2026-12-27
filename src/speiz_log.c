@@ -95,7 +95,7 @@ static bool start_block(speiz_log_t *log, uint32_t block, uint64_t first_time) {
 }
 
 /* Returns false if there is no room, or if a reader would not find exactly this chunk. */
-static bool save_chunk(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *payload) {
+static bool save_chunk(speiz_log_t *log, speiz_chunk_header_t *header, const uint8_t *payload) {
   speiz_chunk_header_t found;
 
   header->second_try = log->second_try;
@@ -115,8 +115,7 @@ static bool save_chunk(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *
   return true;
 }
 
-int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, uint8_t *chunk) {
-  uint8_t *payload = chunk + SPEIZ_CHUNK_MAX_HEADER_SIZE;
+int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, const uint8_t *payload) {
   uint32_t block = log->newest_block;
   uint32_t started_blocks = 0;
 

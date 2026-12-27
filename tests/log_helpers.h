@@ -57,18 +57,18 @@ static inline uint8_t payload_byte(uint32_t number, uint32_t i) {
   return (uint8_t)(number * 31 + i);
 }
 
-static inline speiz_chunk_header_t make_chunk(uint32_t number, uint8_t *chunk) {
+static inline speiz_chunk_header_t make_chunk(uint32_t number, uint8_t *payload) {
   for (uint32_t i = 0; i < payload_size_of(number); i++) {
-    chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + i] = payload_byte(number, i);
+    payload[i] = payload_byte(number, i);
   }
   return (speiz_chunk_header_t){
       .first_time = number, .payload_size = payload_size_of(number), .series = series_of(number)};
 }
 
 static inline int append(uint32_t number) {
-  uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + MAX_PAYLOAD + 31];
-  speiz_chunk_header_t header = make_chunk(number, chunk);
-  return speiz_log_append(&log_, &header, chunk);
+  uint8_t payload[MAX_PAYLOAD];
+  speiz_chunk_header_t header = make_chunk(number, payload);
+  return speiz_log_append(&log_, &header, payload);
 }
 
 static inline void save(uint32_t number) { TEST_ASSERT_EQUAL_INT(0, append(number)); }

@@ -34,15 +34,9 @@ static void test_full_ring_keeps_the_newest_chunks(void) {
   }
 }
 
-static void test_every_chunk_is_one_flash_write(void) {
-  open_log();
-  save_range(1, 40);
-  TEST_ASSERT_EQUAL_UINT32(40 + ram.erase_calls, ram.prog_calls);
-}
-
 static int append_zeros(speiz_chunk_header_t header) {
-  uint8_t chunk[BLOCK_SIZE] = {0};
-  return speiz_log_append(&log_, &header, chunk);
+  uint8_t payload[BLOCK_SIZE] = {0};
+  return speiz_log_append(&log_, &header, payload);
 }
 
 static void test_payload_sizes_that_cannot_be_stored_are_refused(void) {
@@ -415,7 +409,6 @@ int main(void) {
   RUN_TEST(test_new_chip_is_empty);
   RUN_TEST(test_chunks_of_several_series_come_back_in_order);
   RUN_TEST(test_full_ring_keeps_the_newest_chunks);
-  RUN_TEST(test_every_chunk_is_one_flash_write);
   RUN_TEST(test_payload_sizes_that_cannot_be_stored_are_refused);
   RUN_TEST(test_series_that_cannot_be_stored_are_refused);
   RUN_TEST(test_chunks_fill_a_block_to_the_last_byte);

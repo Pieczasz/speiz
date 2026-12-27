@@ -94,17 +94,17 @@ static void check(uint32_t blocks_may_be_lost) {
 }
 
 static bool append(uint8_t size, uint8_t series) {
-  uint8_t chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + MAX_PAYLOAD + SPEIZ_BLOCK_HEADER_SIZE];
+  uint8_t payload[MAX_PAYLOAD];
   uint32_t number = chunk_count++;
   uint16_t payload_size = (uint16_t)(1 + size % MAX_PAYLOAD);
   speiz_chunk_header_t header = {
       .first_time = time_of(number), .payload_size = payload_size, .series = series};
 
   for (uint32_t i = 0; i < payload_size; i++) {
-    chunk[SPEIZ_CHUNK_MAX_HEADER_SIZE + i] = payload_byte(number, i);
+    payload[i] = payload_byte(number, i);
   }
   chunks[number] = (chunk_t){.size = payload_size, .series = series};
-  chunks[number].saved = speiz_log_append(&log_, &header, chunk) == 0;
+  chunks[number].saved = speiz_log_append(&log_, &header, payload) == 0;
   chunks[number].block = log_.current.block;
   if (chunks[number].saved) {
     newest_end = number + 1;

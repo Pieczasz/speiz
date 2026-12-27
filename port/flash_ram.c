@@ -3,6 +3,7 @@
 
 #include "speiz_bytes.h"
 
+#include <assert.h>
 #include <string.h>
 
 static uint8_t *block_start(const speiz_flash_ram_t *ram, uint32_t block) {
@@ -85,6 +86,12 @@ static int ram_read(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t
   return 0;
 }
 
+/* What speiz.h promises about every write. If speiz breaks it, the test program stops. */
+static void check_promises(uint32_t off, const void *buf, uint32_t len) {
+  assert((uintptr_t)buf % 8 == 0);
+  assert(off / 32 == (off + len - 1) / 32);
+}
+
 static int ram_prog(void *ctx, uint32_t block, uint32_t off, const void *buf, uint32_t len) {
   speiz_flash_ram_t *ram = ctx;
   const uint8_t *data = buf;
@@ -95,6 +102,7 @@ static int ram_prog(void *ctx, uint32_t block, uint32_t off, const void *buf, ui
   if (off % ram->prog_size != 0 || len % ram->prog_size != 0) {
     return SPEIZ_FLASH_RAM_ERROR;
   }
+  check_promises(off, buf, len);
 
   uint8_t *target = block_start(ram, block) + off;
   if (ram->strict && !is_erased(target, len)) {
