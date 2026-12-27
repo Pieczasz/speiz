@@ -2,13 +2,19 @@
 use std::ffi::{c_int, c_void};
 use std::slice;
 
-const BLOCK_SIZE: usize = 128;
-const BLOCK_COUNT: usize = 2;
+const BLOCK_SIZE: usize = 256;
+const BLOCK_COUNT: usize = 4;
+const TEMPERATURE: u32 = 0;
+const HUMIDITY: u32 = 1;
 
 type Chip = [[u8; BLOCK_SIZE]; BLOCK_COUNT];
 
-/// Only C looks inside a speiz_log_t. It is smaller than this.
-type Log = [u64; 16];
+/// Only C looks inside. A speiz_t has 112 bytes on a PC and 96 on a 32-bit chip.
+#[repr(C)]
+struct Speiz {
+    private: [u64; 14],
+    guard: u64,
+}
 
 #[repr(C)]
 struct Flash {
@@ -22,22 +28,29 @@ struct Flash {
 }
 
 #[repr(C)]
-#[derive(Default)]
-struct ChunkHeader {
-    first_time: u64,
-    boot_id: u32,
-    samples: u16,
-    payload_size: u16,
-    series: u8,
-    second_try: bool,
-    payload_crc: u32,
-    off: u32,
-    payload_off: u32,
+struct Config {
+    flash: *const Flash,
+    memory: *mut c_void,
+    memory_size: u32,
+    save_after_samples: u32,
+    save_after_time: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct Sample {
+    id: u64,
+    time: u64,
+    value: i32,
+    series: u32,
+    boot: u32,
 }
 
 extern "C" {
-    fn speiz_log_open(log: *mut Log, flash: *const Flash) -> c_int;
-    fn speiz_log_append(log: *mut Log, header: *mut ChunkHeader, payload: *const u8) -> c_int;
+    fn speiz_open(speiz: *mut Speiz, config: *const Config) -> c_int;
+    fn speiz_add(speiz: *mut Speiz, series: u32, time: u64, value: i32) -> c_int;
+    fn speiz_save(speiz: *mut Speiz) -> c_int;
+    fn speiz_read(speiz: *const Speiz, after: u64, samples: *mut Sample, max: u32) -> c_int;
 }
 
 extern "C" fn read(ctx: *mut c_void, block: u32, off: u32, buf: *mut c_void, len: u32) -> c_int {
@@ -60,6 +73,31 @@ extern "C" fn erase(ctx: *mut c_void, block: u32) -> c_int {
     0
 }
 
+fn open(config: &Config) -> Speiz {
+    let mut history = Speiz { private: [0; 14], guard: 42 };
+    assert_eq!(unsafe { speiz_open(&mut history, config) }, 0);
+    assert_eq!(history.guard, 42, "speiz_t has more than 112 bytes now");
+    history
+}
+
+fn read_all(history: &Speiz) -> Vec<(u32, u64, i32)> {
+    let mut found = Vec::new();
+    let mut samples = [Sample::default(); 32];
+    let mut last_id = 0;
+    loop {
+        let count = unsafe { speiz_read(history, last_id, samples.as_mut_ptr(), 32) };
+        assert!(count >= 0);
+        if count == 0 {
+            return found;
+        }
+        for sample in &samples[..count as usize] {
+            assert_eq!(sample.boot, 1);
+            found.push((sample.series, sample.time, sample.value));
+            last_id = sample.id;
+        }
+    }
+}
+
 fn main() {
     let mut chip: Chip = [[0; BLOCK_SIZE]; BLOCK_COUNT];
     let flash = Flash {
@@ -71,19 +109,29 @@ fn main() {
         prog,
         erase,
     };
-
-    let mut log: Log = [0; 16];
-    let mut header = ChunkHeader {
-        first_time: 0x1122334455667788,
-        samples: 1,
-        payload_size: 5,
-        ..Default::default()
+    let mut memory = [0u8; 300];
+    let config = Config {
+        flash: &flash,
+        memory: memory.as_mut_ptr().cast(),
+        memory_size: memory.len() as u32,
+        save_after_samples: 0,
+        save_after_time: 900,
     };
-    assert_eq!(unsafe { speiz_log_open(&mut log, &flash) }, 0);
-    assert_eq!(unsafe { speiz_log_append(&mut log, &mut header, b"hello".as_ptr()) }, 0);
 
-    assert_eq!(&chip[0][..2], b"SP");
-    assert_eq!(chip[0][16..24], 0x1122334455667788u64.to_le_bytes());
-    assert!(chip[0].windows(5).any(|bytes| bytes == b"hello"));
-    assert_eq!(chip[1], [0; BLOCK_SIZE]);
+    let mut history = open(&config);
+    let mut added = Vec::new();
+    for minute in 0..60 {
+        for (series, value) in [(TEMPERATURE, 2150 + minute % 7), (HUMIDITY, 40)] {
+            let time = minute as u64 * 60;
+            assert_eq!(unsafe { speiz_add(&mut history, series, time, value) }, 0);
+            added.push((series, time, value));
+        }
+    }
+    assert_eq!(unsafe { speiz_save(&mut history) }, 0);
+
+    // After a restart everything is still there. The series are mixed, so compare them sorted.
+    let mut found = read_all(&open(&config));
+    found.sort();
+    added.sort();
+    assert_eq!(found, added);
 }
