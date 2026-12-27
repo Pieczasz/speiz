@@ -29,7 +29,7 @@ jobs:
       - name: Look for reads of uninitialised memory
         if: matrix.cc == 'clang'
         run: make test CC=clang SAN=-fsanitize=memory BUILD=build/msan
-      - name: Check that the library uses no heap and no stdio
+      - name: Check that the library uses no heap and no stdio, and has no variables
         run: make check-symbols CC=${{ matrix.cc }}
       - name: Check that a C++ program can use the library
         run: make test-cpp CC=${{ matrix.cc }} CXX=${{ matrix.cxx }}

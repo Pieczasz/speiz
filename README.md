@@ -46,8 +46,8 @@ make test-cpp       # check that a C++ program can use the library
 make test-rust      # check that a Rust program can use the library
 make coverage       # fail below 100% line, branch and MC/DC coverage (needs GCC 14 or newer)
 make -j4 fuzz       # try unusual inputs for a minute (needs clang)
-make size           # cross-compile for Cortex-M0+ and check the 8 KB flash budget
-make check-symbols  # fail if the library references malloc, printf and friends
+make size           # cross-compile for Cortex-M0+ and fail above 4,800 bytes
+make check-symbols  # fail if the library uses malloc or printf, or has variables of its own
 make format         # clang-format the sources
 make lint           # look for mistakes with clang-tidy
 make ci             # the quick checks, GitHub also runs the slower ones

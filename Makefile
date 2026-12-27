@@ -24,7 +24,7 @@ FUZZ_SECONDS ?= 60
 SAN          ?= -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 
 # Flash budget for the library on Cortex-M0+, in bytes (.text + .data of the object files).
-SIZE_BUDGET  ?= 8192
+SIZE_BUDGET  ?= 4800
 
 STD      := -std=c99
 WARN     := -Wall -Wextra -Wpedantic -Werror -Wshadow -Wconversion -Wdouble-promotion \
@@ -170,7 +170,7 @@ $(F)/%: tests/fuzz/%.c $(LIB_SRC) $(PORT_SRC) $(wildcard include/*.h src/*.h por
 	  -Iinclude -Isrc -Iport $< $(FUZZ_LIB_SRC) $(PORT_SRC) -o $@
 
 # ---------------------------------------------------------------- Cortex-M0+ size budget
-size: $(A_OBJ) ## Cross-compile for Cortex-M0+ at -Os and check the flash budget (SIZE_BUDGET=8192)
+size: $(A_OBJ) ## Cross-compile for Cortex-M0+ at -Os and check the flash budget (SIZE_BUDGET=4800)
 	@$(ARM_SIZE) -t $(A_OBJ)
 	@total=$$($(ARM_SIZE) -t $(A_OBJ) | awk 'END { print $$1 + $$2 }'); \
 	echo "library flash (.text + .data, without libgcc helpers): $$total B of $(SIZE_BUDGET) B"; \
@@ -183,10 +183,11 @@ $(A)/%.o: %.c
 # ---------------------------------------------------------------- rules of the house
 FORBIDDEN := malloc|calloc|realloc|free|aligned_alloc|printf|fprintf|sprintf|snprintf|puts|putchar|fopen|abort|exit
 
-check-symbols: $(BUILD)/libspeiz.a ## Fail if the library references the heap or stdio
-	@bad=$$($(NM) -u $< | grep -wE 'U ($(FORBIDDEN))' || true); \
-	if [ -n "$$bad" ]; then echo "forbidden symbols referenced by the library:"; echo "$$bad"; exit 1; \
-	else echo "no heap or stdio symbols referenced by the library"; fi
+# Variables of its own would be lost in a deep sleep, so everything has to be in speiz_t.
+check-symbols: $(BUILD)/libspeiz.a ## Fail if the library uses the heap or stdio, or has variables of its own
+	@bad=$$($(NM) $< | grep -E ' (U ($(FORBIDDEN))|[BbCDdGgSs] .*)$$' || true); \
+	if [ -n "$$bad" ]; then echo "the library must not use or have these:"; echo "$$bad"; exit 1; \
+	else echo "no heap, no stdio and no variables in the library"; fi
 
 format: ## Reformat the sources with clang-format
 	$(CLANG_FORMAT) -i $(FMT_SRC)
