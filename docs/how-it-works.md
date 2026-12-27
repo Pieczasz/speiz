@@ -134,7 +134,6 @@ Some C that looks strange at first:
 | `block_seq` | The number of a block, starting at 1. Every new block gets the next one |
 | `off` | Offset: how many bytes behind the start of the block |
 | `boot_id` | Boot number: one more than in the newest chunk. A start that saved nothing does not count |
-| `schema_hash` | A number that the application makes from its list of series. Another number means another list |
 | `first_time` | In a chunk: the time of its first sample. In a block: the time that its chunks count from |
 | place | `block` and `off` together, and the header of the block |
 | crc | Checksum |
@@ -163,8 +162,8 @@ return 0 if it worked and -1 if not.
 
 **The device starts** (`speiz_log_open`). There is no list of chunks on flash. `find_newest` reads
 the headers of all blocks, and usually the chunks of one or two. Writing continues in the block
-that was started last, behind everything in it. If the list of series has changed, or after 127
-restarts, a new block is started instead.
+that was started last, behind everything in it. After 127 restarts in one block, a new one is
+started instead, because a chunk has only 7 bits for them.
 
 **Data is read** (`speiz_reader_next`). The blocks are read in the order of their numbers, and in
 each block one chunk after the other. Damaged places are skipped. Chunks can be saved in between,

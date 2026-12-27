@@ -34,7 +34,7 @@ struct ChunkHeader {
 }
 
 extern "C" {
-    fn speiz_log_open(log: *mut Log, flash: *const Flash, schema_hash: u32) -> c_int;
+    fn speiz_log_open(log: *mut Log, flash: *const Flash) -> c_int;
     fn speiz_log_append(log: *mut Log, header: *mut ChunkHeader, payload: *const u8) -> c_int;
 }
 
@@ -76,7 +76,7 @@ fn main() {
         payload_size: 5,
         ..Default::default()
     };
-    assert_eq!(unsafe { speiz_log_open(&mut log, &flash, 0) }, 0);
+    assert_eq!(unsafe { speiz_log_open(&mut log, &flash) }, 0);
     assert_eq!(unsafe { speiz_log_append(&mut log, &mut header, b"hello".as_ptr()) }, 0);
 
     assert_eq!(&chip[0][..2], b"SP");

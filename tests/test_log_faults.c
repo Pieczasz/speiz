@@ -181,17 +181,6 @@ static void test_block_without_a_chunk_is_continued(void) {
   EXPECT_CHUNKS(1, 2, 3);
 }
 
-static void test_block_without_a_chunk_is_erased_for_another_series_list(void) {
-  open_log();
-  save_range(1, 2);
-  cut_power_before_the_first_chunk_of_a_block(3);
-  TEST_ASSERT_EQUAL_INT(0, speiz_log_open(&log_, &flash, 5));
-  save(3);
-  TEST_ASSERT_EQUAL_UINT32(1, log_.current.block);
-  TEST_ASSERT_EQUAL_UINT32(5, log_.current.block_header.schema_hash);
-  EXPECT_CHUNKS(1, 2, 3);
-}
-
 static uint32_t units_until_cut;
 
 static int cut_power_during_a_chunk(void *ctx, uint32_t block, uint32_t off, const void *buf,
@@ -386,7 +375,7 @@ static void save_twice(uint32_t number) {
 static void expect_every_read_error_is_reported(void) {
   for (uint32_t reads = 0;; reads++) {
     speiz_flash_ram_fail_read_after(&ram, reads);
-    int result = speiz_log_open(&log_, &flash, 0);
+    int result = speiz_log_open(&log_, &flash);
     if (ram.read_error_armed) {
       TEST_ASSERT_EQUAL_INT(0, result);
       break;
@@ -409,7 +398,7 @@ static void expect_nothing_is_written(void) {
   uint32_t erase_calls = ram.erase_calls;
   uint32_t prog_calls = ram.prog_calls;
 
-  TEST_ASSERT_EQUAL_INT(-1, speiz_log_open(&log_, &flash, 0));
+  TEST_ASSERT_EQUAL_INT(-1, speiz_log_open(&log_, &flash));
   TEST_ASSERT_EQUAL_INT(-1, append(21));
   TEST_ASSERT_EQUAL_UINT32(erase_calls, ram.erase_calls);
   TEST_ASSERT_EQUAL_UINT32(prog_calls, ram.prog_calls);
@@ -892,7 +881,6 @@ int main(void) {
 
   RUN_TEST(test_power_cut_at_every_step_loses_no_saved_chunk);
   RUN_TEST(test_block_without_a_chunk_is_continued);
-  RUN_TEST(test_block_without_a_chunk_is_erased_for_another_series_list);
   RUN_TEST(test_power_cuts_during_the_same_chunk_keep_the_history);
   RUN_TEST(test_power_cuts_in_a_new_block_do_not_wear_it_out);
   RUN_TEST(test_many_torn_writes_in_a_row_lose_no_saved_chunk);

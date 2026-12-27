@@ -112,14 +112,13 @@ static void test_every_time_comes_back_exactly(void) {
 
 static void test_block_header_tells_when_the_block_was_started(void) {
   speiz_block_header_t header;
-  TEST_ASSERT_EQUAL_INT(0, speiz_log_open(&log_, &flash, 0xCAFE));
+  open_log();
   TEST_ASSERT_EQUAL_INT(0, append_at(0x1122334455));
   TEST_ASSERT_EQUAL_INT(0, append_at(0x1122334466));
   TEST_ASSERT_EQUAL_INT(1, speiz_block_header_read(&flash, 0, &header));
   TEST_ASSERT_EQUAL_UINT32(1, header.block_seq);
   TEST_ASSERT_EQUAL_UINT32(1, header.boot_id);
   TEST_ASSERT_EQUAL_HEX64(0x1122334455, header.first_time);
-  TEST_ASSERT_EQUAL_HEX32(0xCAFE, header.schema_hash);
 }
 
 static void swap_blocks(uint32_t one, uint32_t other) {
@@ -170,7 +169,7 @@ static void expect_refused(uint32_t block_size, uint32_t block_count, uint16_t p
   bad.block_size = block_size;
   bad.block_count = block_count;
   bad.prog_size = prog_size;
-  TEST_ASSERT_EQUAL_INT(-1, speiz_log_open(&log_, &bad, 0));
+  TEST_ASSERT_EQUAL_INT(-1, speiz_log_open(&log_, &bad));
 }
 
 static void test_unusable_flash_settings_are_refused(void) {
@@ -259,7 +258,7 @@ static void test_flash_written_with_other_settings_is_left_alone(void) {
       ram.block_size = flash.block_size = block_size;
       ram.block_count = flash.block_count = sizeof memory / block_size;
       ram.prog_size = flash.prog_size = prog_size;
-      TEST_ASSERT_EQUAL_INT(same ? 0 : -1, speiz_log_open(&log_, &flash, 0));
+      TEST_ASSERT_EQUAL_INT(same ? 0 : -1, speiz_log_open(&log_, &flash));
     }
   }
   TEST_ASSERT_EQUAL_HEX8_ARRAY(copy, memory, sizeof memory);
@@ -275,7 +274,7 @@ static void test_one_block_with_other_settings_is_enough_to_refuse_the_flash(voi
     flash.prog_size = 8;
     speiz_block_header_write(&flash, block, &log_.current.block_header);
     flash.prog_size = 4;
-    TEST_ASSERT_EQUAL_INT(-1, speiz_log_open(&log_, &flash, 0));
+    TEST_ASSERT_EQUAL_INT(-1, speiz_log_open(&log_, &flash));
   }
 }
 
@@ -334,17 +333,6 @@ static void test_new_block_after_127_restarts(void) {
   EXPECT_CHUNKS(1, 2, 3, 4);
   TEST_ASSERT_EQUAL_UINT32_ARRAY(boots, after.boot, 4);
   TEST_ASSERT_EQUAL_UINT32_ARRAY(blocks, after.block, 4);
-}
-
-static void test_block_of_another_series_list_is_not_continued(void) {
-  const uint32_t schema_hashes[] = {5, 0x10005, 5};
-  const uint32_t blocks[] = {0, 1, 2};
-  for (uint32_t i = 0; i < 3; i++) {
-    TEST_ASSERT_EQUAL_INT(0, speiz_log_open(&log_, &flash, schema_hashes[i]));
-    save(1 + i);
-  }
-  EXPECT_CHUNKS(1, 2, 3);
-  TEST_ASSERT_EQUAL_UINT32_ARRAY(blocks, after.block, 3);
 }
 
 static void read_while_saving(uint32_t saved_per_read) {
@@ -426,7 +414,6 @@ int main(void) {
   RUN_TEST(test_restarting_costs_no_history);
   RUN_TEST(test_boots_are_counted_across_blocks);
   RUN_TEST(test_new_block_after_127_restarts);
-  RUN_TEST(test_block_of_another_series_list_is_not_continued);
   RUN_TEST(test_chunks_can_be_saved_while_reading);
   RUN_TEST(test_opening_and_reading_need_few_reads);
   return UNITY_END();

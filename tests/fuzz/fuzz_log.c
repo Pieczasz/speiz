@@ -114,8 +114,8 @@ static bool append(uint8_t size, uint8_t series) {
 
 static void restart(void) {
   speiz_flash_ram_power_on(&ram);
-  if (speiz_log_open(&log_, &flash, 0) != 0) {
-    assert(speiz_log_open(&log_, &flash, 0) == 0);
+  if (speiz_log_open(&log_, &flash) != 0) {
+    assert(speiz_log_open(&log_, &flash) == 0);
   }
 }
 

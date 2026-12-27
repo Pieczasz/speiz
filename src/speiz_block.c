@@ -12,7 +12,7 @@ enum {
   OFFSET_BLOCK_SEQ = 8,
   OFFSET_BOOT_ID = 12,
   OFFSET_FIRST_TIME = 16,
-  OFFSET_SCHEMA_HASH = 24,
+  OFFSET_RESERVED = 24, /* written as 0 and not read */
   OFFSET_CRC = 28,
 };
 
@@ -33,7 +33,7 @@ int speiz_block_header_write(const speiz_flash_t *flash, uint32_t block,
   put_le32(bytes + OFFSET_BLOCK_SEQ, header->block_seq);
   put_le32(bytes + OFFSET_BOOT_ID, header->boot_id);
   put_le64(bytes + OFFSET_FIRST_TIME, header->first_time);
-  put_le32(bytes + OFFSET_SCHEMA_HASH, header->schema_hash);
+  put_le32(bytes + OFFSET_RESERVED, 0);
   put_le32(bytes + OFFSET_CRC, speiz_crc32c(0, bytes, OFFSET_CRC));
   return flash->prog(flash->ctx, block, 0, bytes, sizeof aligned);
 }
@@ -58,7 +58,6 @@ int speiz_block_header_read(const speiz_flash_t *flash, uint32_t block,
   header->block_seq = GET_LE32(bytes + OFFSET_BLOCK_SEQ);
   header->boot_id = GET_LE32(bytes + OFFSET_BOOT_ID);
   header->first_time = get_le64(bytes + OFFSET_FIRST_TIME);
-  header->schema_hash = GET_LE32(bytes + OFFSET_SCHEMA_HASH);
   header->crc = GET_LE32(bytes + OFFSET_CRC);
   return 1;
 }

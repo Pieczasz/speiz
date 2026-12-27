@@ -44,19 +44,16 @@ static int find_newest(speiz_log_t *log) {
   return 0;
 }
 
-int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema_hash) {
+int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash) {
   *log = (speiz_log_t){.flash = flash,
                        .write_off = flash->block_size,
                        .newest_block = NO_BLOCK,
                        .next_seq = 1,
-                       .boot_id = 1,
-                       .schema_hash = schema_hash};
+                       .boot_id = 1};
   if (!is_usable(flash) || find_newest(log) != 0) {
     return -1;
   }
-  const speiz_block_header_t *header = &log->current.block_header;
-  if (log->boot_id - header->boot_id > SPEIZ_CHUNK_MAX_RESTARTS ||
-      header->schema_hash != schema_hash) {
+  if (log->boot_id - log->current.block_header.boot_id > SPEIZ_CHUNK_MAX_RESTARTS) {
     log->write_off = flash->block_size;
   }
   log->is_open = true;
@@ -81,10 +78,8 @@ static bool start_block(speiz_log_t *log, uint32_t block, uint64_t first_time) {
     log->is_open = false;
     return false;
   }
-  header = (speiz_block_header_t){.block_seq = log->next_seq++,
-                                  .boot_id = log->boot_id,
-                                  .first_time = first_time,
-                                  .schema_hash = log->schema_hash};
+  header = (speiz_block_header_t){
+      .first_time = first_time, .block_seq = log->next_seq++, .boot_id = log->boot_id};
   log->current = (speiz_place_t){header, block, SPEIZ_BLOCK_HEADER_SIZE};
   bool works = flash->erase(flash->ctx, block) == 0 &&
                speiz_block_header_write(flash, block, &header) == 0 &&

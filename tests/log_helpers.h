@@ -47,7 +47,7 @@ static inline void new_chip(uint32_t block_count, uint16_t prog_size) {
   flash.prog = prog_only_if_erased;
 }
 
-static inline void open_log(void) { TEST_ASSERT_EQUAL_INT(0, speiz_log_open(&log_, &flash, 0)); }
+static inline void open_log(void) { TEST_ASSERT_EQUAL_INT(0, speiz_log_open(&log_, &flash)); }
 
 static inline uint8_t series_of(uint32_t number) { return (uint8_t)(number % 3); }
 static inline uint16_t payload_size_of(uint32_t number) {

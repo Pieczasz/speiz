@@ -32,7 +32,6 @@ static const speiz_block_header_t EXAMPLE = {
     .block_seq = 0x11223344u,
     .boot_id = 0x55667788u,
     .first_time = 0x0102030405060708ull,
-    .schema_hash = 0xA1B2C3D4u,
 };
 
 void setUp(void) { result = 0; }
@@ -57,7 +56,7 @@ static void test_every_field_is_written_at_its_offset(void) {
       0x44, 0x33, 0x22, 0x11,                         /* block_seq */
       0x88, 0x77, 0x66, 0x55,                         /* boot_id */
       0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01, /* first_time */
-      0xD4, 0xC3, 0xB2, 0xA1,                         /* schema_hash */
+      0x00, 0x00, 0x00, 0x00,                         /* not used */
   };
   TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, bytes, sizeof expected);
 }
@@ -80,7 +79,6 @@ static void test_read_gives_back_what_was_written(void) {
   TEST_ASSERT_EQUAL_HEX32(EXAMPLE.block_seq, header.block_seq);
   TEST_ASSERT_EQUAL_HEX32(EXAMPLE.boot_id, header.boot_id);
   TEST_ASSERT_EQUAL_HEX64(EXAMPLE.first_time, header.first_time);
-  TEST_ASSERT_EQUAL_HEX32(EXAMPLE.schema_hash, header.schema_hash);
   TEST_ASSERT_EQUAL_HEX32(GET_LE32(bytes + 28), header.crc);
 }
 

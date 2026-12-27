@@ -112,7 +112,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   }
   memcpy(before, memory, sizeof memory);
 
-  if (speiz_log_open(&log_, &flash, 0) == 0) {
+  if (speiz_log_open(&log_, &flash) == 0) {
     read_all();
     append_and_find_it();
   } else {

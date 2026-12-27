@@ -295,7 +295,7 @@ static void test_samples_survive_on_flash(void) {
   speiz_reader_t reader;
 
   speiz_flash_ram_init(&ram, &flash, flash_memory, 512, 2, 4);
-  TEST_ASSERT_EQUAL_INT(0, speiz_log_open(&log, &flash, 1));
+  TEST_ASSERT_EQUAL_INT(0, speiz_log_open(&log, &flash));
   speiz_encoder_init(&encoder, payload, 64);
   fill_with_temperatures(1000, 16);
   for (uint32_t i = 0; i < 16; i++) {

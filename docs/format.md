@@ -1,8 +1,8 @@
 # The format on flash
 
 Everything that speiz writes, so that other programs can read a copy of the flash. The format has
-its own version number, now 1, which goes up with every change. Until version 1.0 of the library
-this can happen at any time, and then older data cannot be read anymore.
+its own version number, now 1. After version 0.1 of the library it goes up with every change. Until
+version 1.0 this can happen at any time, and then older data cannot be read anymore.
 
 - Numbers with a fixed size are unsigned and have their lowest byte first.
 - A **varint** takes as many bytes as the number needs. Each byte holds 7 bits, the highest ones
@@ -25,7 +25,7 @@ samples follow, and the rest of the block is erased, which reads as `FF`.
 | 8 | 4 | Block number, starts at 1 and goes up with every new block |
 | 12 | 4 | Boot number, goes up when the device restarts. Starts that saved no chunk do not count |
 | 16 | 8 | Start time, the times of the chunks are relative to it |
-| 24 | 4 | Schema hash, the application's number for its list of series |
+| 24 | 4 | Not used, 0 |
 | 28 | 4 | Checksum of bytes 0 to 27 |
 
 Without a correct checksum there is nothing to read in the block. The settings are the same in every
@@ -119,10 +119,10 @@ restarted between the chunks.
 01 00 00 00               block number 1
 01 00 00 00               boot number 1
 E8 03 00 00 00 00 00 00   start time 1000
-FE CA 00 00               schema hash
-09 B9 62 36               checksum
+00 00 00 00               not used
+A1 60 58 F8               checksum
 
-B5 16 60 D4               checksum
+D3 53 F4 68               checksum
 03                        series 3
 0A                        payload size 10
 00                        first time: 1000 + 0
@@ -131,7 +131,7 @@ B5 16 60 D4               checksum
 00 00 C0 1B               times
 FF FF FF                  up to a multiple of 4
 
-E7 AA C8 8A               checksum
+E7 6B 11 17               checksum
 84                        series 4, and the next byte exists
 01                        1 restart, so boot number 2
 04                        payload size 4

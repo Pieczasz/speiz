@@ -15,14 +15,13 @@ typedef struct speiz_log {
   uint32_t newest_block;      /* holds the newest chunk, never erased */
   uint32_t next_seq;
   uint32_t boot_id;
-  uint32_t schema_hash;
   bool is_open;    /* not if opening failed or missed a block, or after too many failed blocks */
   bool second_try; /* the next chunk may be readable already */
 } speiz_log_t;
 
 /* Continues behind the newest chunk. Returns 0, or -1 if the flash settings or the format version
  * are wrong or reading fails. */
-int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash, uint32_t schema_hash);
+int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash);
 
 /* Saves a chunk. Sets `boot_id` and `second_try`. Returns 0, or -1 if the chunk is not saved. */
 int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, const uint8_t *payload);
