@@ -95,8 +95,9 @@ int speiz_open(speiz_t *speiz, const speiz_config_t *config);
 
 /* Adds a sample, then saves every series that has reached a limit. speiz has no clock, so nothing
  * is saved between two calls. `series` is your number for the sensor, from 0 to 126. `time` can
- * have any unit, but the same for all series, and it may go back. 0 means that speiz has the
- * sample, also if it cannot save it yet. After an error it was not taken. */
+ * have any unit, but the same for all series, and it may go back. Seconds need the least flash.
+ * 0 means that speiz has the sample, also if it cannot save it yet. After an error it was not
+ * taken. */
 int speiz_add(speiz_t *speiz, uint32_t series, uint64_t time, int32_t value);
 
 /* Saves everything that waits. 0 means that all of it is on flash. An error shows that the flash

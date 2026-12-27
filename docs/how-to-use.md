@@ -28,6 +28,23 @@ What you should know:
 - The numbers in the README are for `prog_size = 1`. With 4 a sample that is saved alone needs 15.4
   bytes instead of 13.4, because every chunk starts at a new unit.
 
+## The unit of time
+
+Use seconds if they are good enough. No clock is exactly on time, and a finer unit stores all of its
+small errors. This is what a real temperature needs, with one sample per minute, 16 saved together,
+and a clock that is off by up to 10 ms:
+
+| Unit of `time` | Bytes per sample |
+|---|---|
+| seconds | 1.5 |
+| milliseconds | 2.0 |
+| microseconds | 3.3 |
+| nanoseconds | 17.9 |
+
+Nanoseconds are that bad because every sample is saved alone, whatever your limits are. This happens
+if two samples of a series are more than 2^32 units apart: 4.3 seconds in nanoseconds, or 72 minutes
+in microseconds.
+
 ## Errors
 
 | Error | What it means | What to do |
