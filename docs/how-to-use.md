@@ -180,7 +180,7 @@ for (uint32_t block = 0; block < flash.block_count; block++) {
 speiz_open(&history, &config);
 ```
 
-- With 8 MB this takes about two minutes, so a watchdog needs to know.
+- With 8 MB this takes at least a minute and a half, so a watchdog needs to know.
 - If the power fails before the end, speiz finds the samples in the other blocks again. So remember
   outside of these blocks that you have started, and then do it again.
 - The ids start from the beginning. So the server must forget the last id, or see it as a new
