@@ -299,13 +299,31 @@ static void test_boots_are_counted_across_blocks(void) {
   TEST_ASSERT_EQUAL_UINT32_ARRAY(after.number, after.boot, after.chunks);
 }
 
-static void test_new_block_after_127_restarts(void) {
-  const uint32_t boots[] = {1, 127, 128, 129};
+/* Like a device that turns its memory off to sleep, and then saves one sample per start. */
+static void test_restart_before_every_chunk_wastes_no_flash(void) {
+  static uint8_t chip[2 * 2048]; /* a block has room for more than 127 chunks */
+  const uint8_t payload = 1;
+  uint32_t end = 0;
+
+  speiz_flash_ram_init(&ram, &flash, chip, 2048, 2, 1);
+  open_log();
+  while (log_.current.block == 0) {
+    speiz_chunk_header_t header = {.samples = 1, .payload_size = 1};
+    end = log_.write_off;
+    open_log();
+    TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log_, &header, &payload));
+  }
+  TEST_ASSERT_GREATER_THAN_UINT32(2048 - 16, end);
+}
+
+static void test_new_block_if_a_chunk_cannot_store_the_restarts(void) {
+  const uint32_t last = 1 + SPEIZ_CHUNK_MAX_RESTARTS;
+  const uint32_t boots[] = {1, last - 1, last, last + 1};
   const uint32_t blocks[] = {0, 0, 0, 1};
 
   open_log();
   save(1);
-  log_.boot_id = 127;
+  log_.boot_id = last - 1;
   save(2);
   open_log();
   save(3);
@@ -483,7 +501,8 @@ int main(void) {
   RUN_TEST(test_restarting_continues_the_same_block);
   RUN_TEST(test_restarting_costs_no_history);
   RUN_TEST(test_boots_are_counted_across_blocks);
-  RUN_TEST(test_new_block_after_127_restarts);
+  RUN_TEST(test_restart_before_every_chunk_wastes_no_flash);
+  RUN_TEST(test_new_block_if_a_chunk_cannot_store_the_restarts);
   RUN_TEST(test_chunks_can_be_saved_while_reading);
   RUN_TEST(test_reading_can_start_at_every_chunk);
   RUN_TEST(test_reading_starts_with_the_oldest_chunk_if_the_wanted_one_is_gone);

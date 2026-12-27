@@ -4,14 +4,14 @@
 
 #include "speiz_block.h"
 
-#define SPEIZ_CHUNK_MAX_HEADER_SIZE 19u /* 4 + 1 + 1 + 1 + 2 + 10, see docs/format.md */
+#define SPEIZ_CHUNK_MAX_HEADER_SIZE 20u /* 4 + 1 + 2 + 1 + 2 + 10, see docs/format.md */
 #define SPEIZ_CHUNK_MAX_SAMPLES 256u
-#define SPEIZ_CHUNK_MAX_RESTARTS 127u
-#define SPEIZ_CHUNK_MAX_SERIES 127u /* reserved for speiz itself, applications use 0 to 126 */
+#define SPEIZ_CHUNK_MAX_RESTARTS 8191u /* since the block was started */
+#define SPEIZ_CHUNK_MAX_SERIES 127u    /* reserved for speiz itself, applications use 0 to 126 */
 
 typedef struct speiz_chunk_header {
   uint64_t first_time;
-  uint32_t boot_id;      /* at most SPEIZ_CHUNK_MAX_RESTARTS more than the one of the block */
+  uint32_t boot_id;
   uint16_t samples;      /* 1 to SPEIZ_CHUNK_MAX_SAMPLES */
   uint16_t payload_size; /* at least 1, and it must fit in a block */
   uint8_t series;        /* at most SPEIZ_CHUNK_MAX_SERIES */
@@ -22,8 +22,9 @@ typedef struct speiz_chunk_header {
   uint32_t payload_off;
 } speiz_chunk_header_t;
 
-/* Writes a chunk at `off` in the block of `place`. Returns false if there is no room. Only
- * speiz_chunk_find shows whether writing worked. */
+/* Writes a chunk at `off` in the block of `place`. Returns false if it has to go into another
+ * block, because there is no room or because of too many restarts. Only speiz_chunk_find shows
+ * whether writing worked. */
 bool speiz_chunk_write(const speiz_flash_t *flash, const speiz_place_t *place, uint32_t off,
                        speiz_chunk_header_t *header, const uint8_t *payload);
 

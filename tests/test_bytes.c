@@ -53,12 +53,12 @@ static void check_varint(uint64_t number, const uint8_t *expected, uint32_t size
   uint64_t found;
   memset(bytes, 0xAA, sizeof bytes);
 
-  TEST_ASSERT_EQUAL_PTR(bytes + 11 - size, put_varint_before(bytes + 11, number));
+  TEST_ASSERT_EQUAL_PTR(bytes + 11 - size, speiz_put_varint_before(bytes + 11, number));
   TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, bytes + 11 - size, size);
   TEST_ASSERT_EACH_EQUAL_HEX8(0xAA, bytes, 11 - size);
   TEST_ASSERT_EQUAL_HEX8(0xAA, bytes[11]);
 
-  TEST_ASSERT_EQUAL_PTR(bytes + 11, get_varint(bytes + 11 - size, 10, &found));
+  TEST_ASSERT_EQUAL_PTR(bytes + 11, speiz_get_varint(bytes + 11 - size, 10, &found));
   TEST_ASSERT_EQUAL_HEX64(number, found);
 }
 
@@ -75,7 +75,7 @@ static void test_varint_has_the_highest_bits_first(void) {
 static void test_varint_never_takes_more_than_the_largest_size(void) {
   const uint8_t erased[3] = {0xFF, 0xFF, 0xFF};
   uint64_t number;
-  TEST_ASSERT_EQUAL_PTR(erased + 2, get_varint(erased, 2, &number));
+  TEST_ASSERT_EQUAL_PTR(erased + 2, speiz_get_varint(erased, 2, &number));
   TEST_ASSERT_EQUAL_HEX64(0x3FFF, number);
 }
 

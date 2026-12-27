@@ -46,7 +46,7 @@ Every chunk is filled up with `FF` to a multiple of `prog_size`. No checksum cov
 |---|---|---|
 | 0 | 4 | Checksum |
 | 4 | 1 | Bits 0 to 6: series, 127 is reserved for the library. Bit 7: the next field exists |
-| 5 | 0 to 1 | Bits 0 to 6: restarts since the block was started, bit 7: second try. Both are 0 if this byte does not exist |
+| 5 | 0 to 2 | Restarts since the block was started, times 2, plus 1 for a second try, a varint. Both are 0 if this field does not exist |
 | behind it | 1 | Number of samples minus 1 |
 | behind it | 1 to 2 | Payload size, a varint |
 | behind it | 1 to 10 | Time of the first sample minus the start time of the block, a zigzag varint |
@@ -70,11 +70,11 @@ To find all chunks of a block:
 4. Stop when the rest of the block is erased. This is where speiz writes the next chunk.
 
 If speiz cannot read a chunk back after writing it, it writes the samples again into another block
-and sets the second-try bit. Later both copies may be readable. Skip a chunk with this bit if the
-chunk that was read before it, also in another block, has the same series, number of samples, first
-time, boot number and `crc32c(0, payload)`. The start times of the two blocks can be different, so
-compare the calculated times. If newer samples were added before the second try, the copies are not
-the same, and the older samples come twice.
+and marks them as a second try. Later both copies may be readable. Skip a second try if the chunk
+that was read before it, also in another block, has the same series, number of samples, first time,
+boot number and `crc32c(0, payload)`. The start times of the two blocks can be different, so compare
+the calculated times. If newer samples were added before the second try, the copies are not equal,
+and the older samples come twice.
 
 ## Payload
 
@@ -140,9 +140,9 @@ A1 60 58 F8               checksum
 00 00 C0 1B               times
 FF FF FF                  up to a multiple of 4
 
-06 EA 4A 24               checksum
-84                        series 4, and the next byte exists
-01                        1 restart, so boot number 2
+F2 5A 79 6C               checksum
+84                        series 4, and the next field exists
+02                        1 restart, times 2, so boot number 2
 00                        1 sample
 03                        payload size 3
 87 68                     first time: 1000 + 500, because 1000 is the zigzag of 500

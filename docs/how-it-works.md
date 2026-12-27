@@ -89,7 +89,7 @@ the functions are used. Files without a folder are in `src/`.
 
 **Storage**
 
-3. `speiz_bytes.h` puts numbers into bytes and gets them back. The lowest 8 bits come first, so the
+3. `speiz_bytes` puts numbers into bytes and gets them back. The lowest 8 bits come first, so the
    bytes are the same on every processor. Only a varint is different: it holds 7 bits per byte, and
    the highest come first.
 4. `speiz_crc32c` calculates a checksum over some bytes. If a bit changes later, the checksum does
@@ -220,8 +220,8 @@ the next call tries again. It only returns an error if there is no room left.
 **The device starts** (`speiz_log_open`). There is no list of chunks on flash. `find_newest` reads
 the headers of all blocks, and usually the chunks of one or two. It looks again until it finds
 nothing newer, because one damaged byte can hide the newest block. Writing continues in the block
-that was started last, behind everything in it. After 127 restarts in one block, a new one is
-started instead, because a chunk has only 7 bits for them.
+that was started last, behind everything in it. After 8191 restarts in one block, a new one is
+started instead, because a chunk has only 13 bits for them.
 
 **The flash fails** (`speiz_log_append`). An error is not the end, the next call just tries again.
 Only a try that erases blocks for nothing wears out the flash, so these get rarer: after n failed

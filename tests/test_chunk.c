@@ -10,7 +10,7 @@
 #define BLOCK_SIZE 512u
 #define BLOCK_COUNT 2u
 #define PAYLOAD_SIZE 300u
-#define HEADER_SIZE 11u
+#define HEADER_SIZE 12u
 #define SMALLEST_HEADER_SIZE 8u
 #define SIZE (HEADER_SIZE + PAYLOAD_SIZE)
 #define OFFSET 32u
@@ -61,7 +61,7 @@ static int find_from(uint32_t off) {
 static void test_every_field_is_written_at_its_offset(void) {
   const uint8_t expected[HEADER_SIZE - 4] = {
       0xA1,       /* series, and restarts follow */
-      0xE5,       /* second try, restarts */
+      0x81, 0x4B, /* 101 restarts and a second try, stored as 203: 128 + 75 */
       0xC7,       /* samples - 1 */
       0x82, 0x2C, /* payload size: 2 * 128 + 44 */
       0xCE, 0x10, /* 5000 after the block, stored as 10000: 78 * 128 + 16 */
@@ -112,15 +112,24 @@ static void check_header_size(uint64_t time_since_block, uint16_t payload_size, 
 static void test_header_is_as_small_as_its_numbers_allow(void) {
   check_header_size(0, 1, 0, SMALLEST_HEADER_SIZE);
   check_header_size(0, 1, 1, SMALLEST_HEADER_SIZE + 1);
-  check_header_size(0, 1, SPEIZ_CHUNK_MAX_RESTARTS, SMALLEST_HEADER_SIZE + 1);
+  check_header_size(0, 1, 63, SMALLEST_HEADER_SIZE + 1);
+  check_header_size(0, 1, 64, SMALLEST_HEADER_SIZE + 2);
+  check_header_size(0, 1, SPEIZ_CHUNK_MAX_RESTARTS, SMALLEST_HEADER_SIZE + 2);
   check_header_size(0, 127, 0, SMALLEST_HEADER_SIZE);
   check_header_size(0, 128, 0, SMALLEST_HEADER_SIZE + 1);
   check_header_size(63, 1, 0, SMALLEST_HEADER_SIZE);
   check_header_size(64, 1, 0, SMALLEST_HEADER_SIZE + 1);
   check_header_size((uint64_t)-64, 1, 0, SMALLEST_HEADER_SIZE);
   check_header_size((uint64_t)-65, 1, 0, SMALLEST_HEADER_SIZE + 1);
-  check_header_size(INT64_MAX, 128, 1, SPEIZ_CHUNK_MAX_HEADER_SIZE);
-  check_header_size((uint64_t)INT64_MAX + 1, 128, 1, SPEIZ_CHUNK_MAX_HEADER_SIZE);
+  check_header_size(INT64_MAX, 128, 64, SPEIZ_CHUNK_MAX_HEADER_SIZE);
+  check_header_size((uint64_t)INT64_MAX + 1, 128, 64, SPEIZ_CHUNK_MAX_HEADER_SIZE);
+}
+
+static void test_too_many_restarts_need_another_block(void) {
+  speiz_chunk_header_t header = SMALL_CHUNK;
+  header.boot_id = BLOCK_HEADER.boot_id + SPEIZ_CHUNK_MAX_RESTARTS + 1;
+  TEST_ASSERT_FALSE(write_at(OFFSET, header));
+  TEST_ASSERT_EQUAL_UINT32(0, ram.prog_calls);
 }
 
 static void test_every_number_of_samples_survives(void) {
@@ -294,6 +303,7 @@ int main(void) {
   RUN_TEST(test_crc_covers_payload_block_and_header);
   RUN_TEST(test_written_chunk_is_valid);
   RUN_TEST(test_header_is_as_small_as_its_numbers_allow);
+  RUN_TEST(test_too_many_restarts_need_another_block);
   RUN_TEST(test_every_number_of_samples_survives);
   RUN_TEST(test_chunk_only_counts_in_its_own_block);
   RUN_TEST(test_erased_and_zeroed_flash_hold_no_chunk);

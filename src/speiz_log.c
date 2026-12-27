@@ -53,9 +53,6 @@ int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash) {
     last_seq = log->current.block_header.block_seq;
     result = find_newest(log);
   }
-  if (log->boot_id - log->current.block_header.boot_id > SPEIZ_CHUNK_MAX_RESTARTS) {
-    log->write_off = flash->block_size;
-  }
   log->error = (int8_t)result;
   return result;
 }

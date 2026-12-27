@@ -7,8 +7,8 @@
 #define PART_SIZE 20u  /* bytes per read, enough for the largest chunk header */
 #define WRITE_SIZE 32u /* bytes per write, and no write crosses a multiple of it */
 #define CRC_SIZE 4u
-#define RESTARTS_FOLLOW 0x80u       /* in the series byte: the restarts byte exists */
-#define SECOND_TRY_BIT 0x80u        /* in the restarts byte */
+#define RESTARTS_FOLLOW 0x80u       /* in the series byte: the next field exists */
+#define RESTARTS_VARINT_MAX 2u      /* bytes */
 #define PAYLOAD_SIZE_VARINT_MAX 2u  /* bytes */
 #define TIME_VARINT_MAX 10u         /* bytes */
 #define ERASED_PAYLOAD_SIZE 0x3FFFu /* FF FF read as a varint */
@@ -32,14 +32,15 @@ static bool fits(const speiz_flash_t *flash, uint32_t payload_off, uint32_t payl
 static uint8_t *put_fields(uint8_t *end, const speiz_chunk_header_t *header,
                            const speiz_block_header_t *block_header) {
   uint32_t series = header->series;
-  uint32_t restarts =
-      (header->boot_id - block_header->boot_id) | (header->second_try ? SECOND_TRY_BIT : 0);
+  uint32_t restarts = header->boot_id - block_header->boot_id;
+  uint32_t restarts_and_try = restarts << 1 | header->second_try;
 
-  uint8_t *start = put_varint_before(end, zigzag(header->first_time - block_header->first_time));
-  start = put_varint_before(start, header->payload_size);
+  uint8_t *start =
+      speiz_put_varint_before(end, zigzag(header->first_time - block_header->first_time));
+  start = speiz_put_varint_before(start, header->payload_size);
   *--start = (uint8_t)(header->samples - 1u);
-  if (restarts != 0) {
-    *--start = (uint8_t)restarts;
+  if (restarts_and_try != 0) {
+    start = speiz_put_varint_before(start, restarts_and_try);
     series |= RESTARTS_FOLLOW;
   }
   *--start = (uint8_t)series;
@@ -49,17 +50,20 @@ static uint8_t *put_fields(uint8_t *end, const speiz_chunk_header_t *header,
 /* Returns the end. */
 static const uint8_t *get_fields(const uint8_t *start, speiz_chunk_header_t *header,
                                  const speiz_block_header_t *block_header) {
+  uint64_t restarts_and_try = 0;
   uint64_t payload_size;
   uint64_t time;
   uint32_t series = *start++;
-  uint32_t restarts = series >= RESTARTS_FOLLOW ? *start++ : 0;
+  if (series >= RESTARTS_FOLLOW) {
+    start = speiz_get_varint(start, RESTARTS_VARINT_MAX, &restarts_and_try);
+  }
   header->samples = (uint16_t)(*start++ + 1u);
-  start = get_varint(start, PAYLOAD_SIZE_VARINT_MAX, &payload_size);
-  start = get_varint(start, TIME_VARINT_MAX, &time);
+  start = speiz_get_varint(start, PAYLOAD_SIZE_VARINT_MAX, &payload_size);
+  start = speiz_get_varint(start, TIME_VARINT_MAX, &time);
 
   header->series = (uint8_t)(series & ~RESTARTS_FOLLOW);
-  header->boot_id = block_header->boot_id + (restarts & SPEIZ_CHUNK_MAX_RESTARTS);
-  header->second_try = (restarts & SECOND_TRY_BIT) != 0;
+  header->boot_id = block_header->boot_id + (uint32_t)(restarts_and_try >> 1);
+  header->second_try = (restarts_and_try & 1u) != 0;
   header->payload_size = (uint16_t)payload_size;
   header->first_time = block_header->first_time + unzigzag(time);
   return start;
@@ -98,6 +102,10 @@ bool speiz_chunk_write(const speiz_flash_t *flash, const speiz_place_t *place, u
                        speiz_chunk_header_t *header, const uint8_t *payload) {
   uint8_t bytes[SPEIZ_CHUNK_MAX_HEADER_SIZE];
   uint8_t *end = bytes + sizeof bytes;
+
+  if (header->boot_id - place->block_header.boot_id > SPEIZ_CHUNK_MAX_RESTARTS) {
+    return false;
+  }
   uint8_t *fields = put_fields(end, header, &place->block_header);
   uint8_t *start = fields - CRC_SIZE;
 
