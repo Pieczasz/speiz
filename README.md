@@ -75,7 +75,8 @@ int main(void) {
   uint64_t last_id = 0;
   int count;
 
-  if (speiz_open(&history, &config) != 0) { /* also finds the history again after a restart */
+  /* Also finds the history again after a restart. A device can go on after SPEIZ_ERROR_FLASH. */
+  if (speiz_open(&history, &config) != 0) {
     return 1;
   }
   for (uint64_t now = 0; now < 3600; now += 60) { /* one hour */
@@ -106,9 +107,11 @@ Samples that are saved together need much less flash. So this is the most import
 | 64 | 63 samples of each sensor | 1.1 bytes | 200 bytes | 7 months |
 | 256 | 255 samples of each sensor | 0.9 bytes | 500 bytes | 8 months |
 
-The last column is for three sensors with one sample per minute. The others are measured with 92
+The last column is for three sensors with one sample per minute. For your device, divide the size of
+the flash by the bytes per sample and by the samples per day. The other columns are measured with 92
 real series, such as temperatures, water levels and motor currents. The flash is an average: calm
-sensors need less, noisy ones up to 2 bytes more. The RAM is enough for 9 of 10 sensors.
+sensors need less, noisy ones up to 2 bytes more. For 1 of 10 sensors the RAM is not enough. That
+costs a bit more flash, but no samples.
 
 `save_after_time` limits the time instead, and you can also use both.
 [`docs/how-to-use.md`](docs/how-to-use.md#saving) helps you choose.

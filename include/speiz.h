@@ -37,15 +37,16 @@ typedef struct speiz speiz_t; /* defined at the end of this file */
 
 /* Your flash. speiz uses all of its blocks in turn. It does not report other data in them, it just
  * erases it. The functions return 0 on success. They never get more than 32 bytes at once, and stay
- * inside of the block. */
+ * inside of the block. Each one must first wait while the chip is busy, because it may still be
+ * erasing from before a restart. Then it does not have to wait at its end. */
 typedef struct speiz_flash {
   void *ctx;            /* handed to every call, for your own use */
   uint32_t block_size;  /* what one erase clears: a power of two, at least SPEIZ_MIN_BLOCK_SIZE */
   uint32_t block_count; /* at least 2, but then one broken block stops the saving */
   uint16_t prog_size;   /* smallest unit that can be written: 1, 2, 4, 8, 16 or 32 bytes */
 
-  /* Wait while the chip is busy, it may still be erasing from before a restart. A chip that does
-   * not answer looks erased, so return an error if you notice that. `off` and `len` can be odd. */
+  /* A chip that does not answer looks erased, so return an error if you notice that. `off` and
+   * `len` can be odd. */
   int (*read)(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t len);
 
   /* Never crosses a multiple of 32, so also not the end of a page. `off` and `len` are multiples of
@@ -75,7 +76,7 @@ typedef struct speiz_config {
   const speiz_flash_t *flash;
   void *memory;                /* at any address, shared by all series. NULL if you only read */
   uint32_t memory_size;        /* the sum for all series */
-  uint32_t save_after_samples; /* 1 saves every sample at once, more than 256 never wait */
+  uint32_t save_after_samples; /* 1 saves every sample at once, never more than 256 wait */
   uint64_t save_after_time;    /* how old the first waiting sample can get, in the unit of `time` */
 } speiz_config_t;
 

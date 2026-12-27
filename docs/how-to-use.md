@@ -9,22 +9,24 @@ come after that.
 Samples wait in `memory` until their series reaches a limit. You set at least one:
 
 - `save_after_samples = 16`: at most 15 samples of each sensor can be lost.
-- `save_after_time = 900`: at most the last 15 minutes can be lost, if your times are in seconds.
-  With one sample per minute this costs about the same as 16 samples.
+- `save_after_time = 900`: at most about the last 15 minutes can be lost, if your times are in
+  seconds. With one sample per minute this costs about the same as 16 samples.
 - With both, the limit that comes first counts.
 
 What you should know:
 
 - You choose the number of each sensor, from 0 to 126. It is stored with the samples, so the same
   number must always mean the same sensor, also after an update of your firmware.
-- speiz has no clock. Every `speiz_add` checks the limits of all sensors. If all of them stop, the
-  last samples wait until you call `speiz_save`.
+- speiz has no clock. Every `speiz_add` checks the limits of all sensors, so a sample can wait a bit
+  longer, until the next call. If all sensors stop, the last samples wait until you call
+  `speiz_save`.
 - After an important sample, such as an alarm, call `speiz_save`. Also call it before you restart
   the device.
 - Too little memory costs flash, but no samples. When it is full, the series that needs the most
-  space is saved early.
-- If the clock is set back by less than two times the limit, samples can wait up to three times as
-  long. With a larger step they are saved at once.
+  space is saved early. With less than 60 bytes per sensor almost every sample is saved alone, which
+  can cost ten times as much flash, and no error tells you that.
+- If the clock is set back by ten seconds, what waits is saved ten seconds later. If you call
+  `speiz_save` before you set the clock, nothing waits longer.
 - The numbers in the README are for `prog_size = 1`. With 4 a sample that is saved alone needs 15.4
   bytes instead of 13.4, because every chunk starts at a new unit.
 
@@ -57,8 +59,10 @@ in microseconds.
   returns an error if the memory is full too, and then this sample was not taken. So use
   `speiz_save` to find out if the flash works, and report its error to your server.
 - speiz tries less often when it fails many times, so that a broken chip is not worn out even more.
-- After a flash error `speiz_read` returns it too, until a save works again. So call `speiz_save`
-  before an upload. A program that only reads calls `speiz_open` again.
+  After 800 failed calls, the next 100 return the error without a try.
+- If only saving fails, `speiz_read` still finds everything that is on flash. If `speiz_open` has
+  failed, it returns the error until a save works. So call `speiz_save` before an upload, and then
+  upload in any case. A program that only reads calls `speiz_open` again.
 
 ## Uploading
 
@@ -74,7 +78,10 @@ while ((count = speiz_read(&history, last_id, samples, 32)) > 0 && send_to_serve
 - The server only remembers the id of the last sample that it got. If the connection breaks, the
   next upload goes on from there.
 - Only 0 means that there is nothing more. Fewer samples than you asked for does not.
-- The series are mixed, but each one is in the right order.
+- The samples come in groups of one series, and each series is in the right order.
+- You can add samples between two calls of `speiz_read`.
+- Ids have gaps and need all 64 bits. A `speiz_sample_t` has 32 bytes, so if every byte costs money,
+  send only what changes from one sample of a group to the next.
 - If the next sample was overwritten already, speiz goes on with the oldest one. The server sees
   that as a gap in the times.
 - After flash errors a sample can come twice, with two ids. It has the same series, time and value.
@@ -83,15 +90,16 @@ while ((count = speiz_read(&history, last_id, samples, 32)) > 0 && send_to_serve
 
 - `block_size` must be a power of two, and there must be at least two blocks. With two, speiz stops
   saving when one of them breaks. With more it goes on with the others.
-- Once there is data on the flash, keep all settings and the start address. speiz usually notices
-  another `block_size` or `prog_size` and refuses to open. It cannot notice the rest.
+- Once there is data on the flash, keep `block_size`, `block_count`, `prog_size` and the start
+  address. speiz usually notices another `block_size` or `prog_size` and refuses to open. It cannot
+  notice the rest.
 - speiz erases other data in its blocks without asking. So give it blocks that nothing else uses.
 - If other code uses the same chip or the same bus, lock it inside of your three functions.
 - A chip that does not answer looks erased, for example when a cable is loose. Return an error from
   `read` then. It is enough to check the ID of the chip when the device starts.
-- Some chips, such as STM32L4 and STM32G4, raise an interrupt (NMI) when data is read that was half
-  written during a power cut. Handle it in your firmware, because speiz reads such places again at
-  every start.
+- If you use the flash inside of the microcontroller: some, such as STM32L4 and STM32G4, raise an
+  interrupt (NMI) when data is read that was half written during a power cut. Handle it in your
+  firmware, because speiz reads such places again at every start.
 - All blocks wear out equally. Two sensors with one sample per minute erase each block of a 16 KB
   flash 1,128 times in ten years. Flash survives 10,000 to 100,000 times.
 - The checksums catch accidents, not tampering. Anyone who can reach the flash can read and change
@@ -115,6 +123,7 @@ real board yet.
 - Three sensors with one sample per minute start a new block about once a day. An erase usually
   takes 45 ms, but an old chip can need 400 ms.
 - One call only erases more than one block if a block is broken.
+- The first save on an empty chip looks at all blocks once more. With 8 MB that takes 30 ms.
 - A call needs at most 460 bytes of stack on a Cortex-M0+, plus what your three functions need.
 
 ## Deep sleep
@@ -124,7 +133,7 @@ If a part of the RAM survives the sleep, like the RTC memory of an ESP32, put th
 also copy them there before the sleep, and back to the same addresses after it.
 
 Otherwise, call `speiz_save` before every sleep and `speiz_open` after it. That works too, but a
-sample that is saved alone needs 13.4 bytes instead of about 2.
+sample that is saved alone needs about 15 bytes instead of 2.
 
 ## Interrupts and tasks
 
@@ -147,9 +156,16 @@ because `boot` can also go up after a flash error.
 ## When the power fails
 
 Some devices notice early that the power fails, and a capacitor keeps them running for a moment.
-Then `speiz_save` can save what waits. That takes about 0.5 ms for three sensors. But about 1 of 100
-saves starts a new block, and that takes 45 ms or more. If the capacitor is too small for that, set
-the limits as if you did not have it.
+Then `speiz_save` can save what waits. That takes about 0.5 ms for three sensors. But some saves
+start a new block, and that takes 45 ms or more. With 4 KB blocks it is about 1 of 100 saves that
+write 40 bytes, and 1 of 27 that write 150. If the capacitor is too small for that, set the limits
+as if you did not have it.
+
+## Updating your firmware
+
+You can change the limits and `memory` at any time. Before you change to another version of speiz,
+upload everything. Until version 1.0 the new one may refuse to open the old history, and then you
+have to start again.
 
 ## Starting again
 
@@ -157,13 +173,18 @@ To delete everything, or after `SPEIZ_ERROR_FORMAT`, erase all blocks and open t
 
 ```c
 for (uint32_t block = 0; block < flash.block_count; block++) {
-  flash.erase(flash.ctx, block);
+  if (flash.erase(flash.ctx, block) != 0) {
+    failed_blocks++; /* the old samples in this block are still there */
+  }
 }
 speiz_open(&history, &config);
 ```
 
-The ids then start from the beginning. So the server must forget the last id, or see it as a new
-device.
+- With 8 MB this takes about two minutes, so a watchdog needs to know.
+- If the power fails before the end, speiz finds the samples in the other blocks again. So remember
+  outside of these blocks that you have started, and then do it again.
+- The ids start from the beginning. So the server must forget the last id, or see it as a new
+  device.
 
 ## Reading the flash on a PC
 
