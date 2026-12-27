@@ -33,6 +33,10 @@ above it.
 ```
           samples                               samples
              |                                     ^
+ +-----------v-----------+                         |
+ | speiz_slots           |                         |                waiting in RAM
+ +-----------|-----------+                         |
+             |                                     |
  +-----------v-----------+             +-----------|-----------+
  | speiz_codec, encoder  |             | speiz_codec, decoder  |
  | speiz_rlgr            |             | speiz_rlgr            |    compression
@@ -107,10 +111,12 @@ the functions are used. Files without a folder are in `src/`.
    because the times of a payload start at its end.
 9. `speiz_rlgr` writes small numbers in few bits, see [from samples to bits](#from-samples-to-bits).
 10. `speiz_codec` turns samples into small numbers, and those into a payload.
+11. `speiz_slots` is the memory where samples wait until they are saved, see
+    [what happens in RAM](#what-happens-in-ram).
 
 **The rest**
 
-11. `tests/fuzz/` tries millions of unusual inputs, and `port/qemu/` starts the tests on a simulated
+12. `tests/fuzz/` tries millions of unusual inputs, and `port/qemu/` starts the tests on a simulated
     board. `src/speiz.c` only returns the version.
 
 Not sure why a line is there? Remove it and run `make test`. The name of the test that fails usually
@@ -147,6 +153,25 @@ Some C that looks strange at first:
 Functions that look for something return 1 if they found it, 0 if there is nothing, or an error.
 Errors are negative numbers, and `include/speiz.h` lists all three. `speiz_log_open` and
 `speiz_log_append` return 0 if it worked, or an error.
+
+## What happens in RAM
+
+A sample is compressed as soon as it comes. Then it waits in memory until its series is saved. All
+series share this memory (`speiz_slots`). Each one has a slot, which is only as long as its samples
+need:
+
+```
+| encoder | payload | encoder | payload | encoder | payload | free ... |
+|<--- series 1 ---->|<--- series 7 ---->|<--- series 2 ---->|
+```
+
+The encoder is what `speiz_codec` needs to continue the payload behind it. When a payload grows,
+everything behind it moves back.
+
+If there is no room for one more sample, the fullest slot has to be saved first. That frees the most
+memory, and the header of its chunk is shared by the most samples. Afterwards the slot is empty but
+stays, because its encoder has learned how large the numbers of this series are. When all slots are
+empty and another series needs the memory, all of them are removed.
 
 ## What happens on flash
 
@@ -269,7 +294,7 @@ The end of a run is not known yet when it starts, so the 0 for a full run is wri
 run ends earlier, its length is written over that 0.
 
 `speiz_encoder_has_room` tells if one more sample fits. If not, the payload has to be saved first,
-and `speiz_encoder_restart` starts the next one. The public API will do this later.
+and `speiz_encoder_restart` starts the next one.
 
 ## What it does not promise
 

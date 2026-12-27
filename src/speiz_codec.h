@@ -8,9 +8,9 @@
 #define SPEIZ_CODEC_MAX_GROWTH 16u /* bytes that one sample can add, 8 in each list */
 
 /* What is needed to continue a payload. It does not know where the payload is, so both can be
- * moved. Start with zeros. */
+ * moved. Start with zeros and the series. */
 typedef struct speiz_encoder {
-  uint64_t first_time; /* belongs in the chunk header, like `samples` */
+  uint64_t first_time; /* belongs in the chunk header, like `samples` and `series` */
   uint64_t last_time;
   uint32_t last_step;
   uint32_t last_value;
@@ -19,6 +19,7 @@ typedef struct speiz_encoder {
   uint16_t value_bits; /* how long the values are */
   uint16_t time_bits;
   uint16_t samples;
+  uint8_t series;
 } speiz_encoder_t;
 
 typedef struct speiz_decoder {
