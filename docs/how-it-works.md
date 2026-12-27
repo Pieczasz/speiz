@@ -17,7 +17,7 @@ block:    | header | chunk | chunk | chunk | erased ... |
 
 chunk:    | header | payload |
 
-payload:  | number of samples - 1 | values --> | <-- times |
+payload:  | values --> | <-- times |
 ```
 
 - A **sample** is a time and a value. A **series** is all samples of one sensor.
@@ -55,7 +55,8 @@ above it.
  +-------------------------------------------------------------+
 ```
 
-- Compression and storage do not know each other. A payload is just bytes for the storage.
+- For the storage a payload is just bytes. Compression only knows the header of a chunk, because
+  the number of samples and the first time are in it.
 - `speiz_log` and `speiz_reader` do not know each other either. The reader never writes, so it can
   also read a copy of the flash on a PC.
 - The public API will connect them. Until then, `test_samples_survive_on_flash` in
@@ -224,8 +225,8 @@ bits               0    110      0      0     10      0      0
 
 Times work the same way, but there the change of the **step** is stored. The step is the time
 between two samples. Here it is always 60 seconds, so all changes are 0. The first time is in the
-chunk header, and the first step is stored in full. The eight samples need 10 bytes, instead of 96
-with 8 bytes per time and 4 per value.
+chunk header, and the first step is stored in full. The payload of these eight samples has 9 bytes,
+instead of 96 with 8 bytes per time and 4 per value.
 
 This alone would be bad for values that change a lot, or never. RLGR (run-length and Golomb-Rice
 coding) adds three things:

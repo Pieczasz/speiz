@@ -20,7 +20,7 @@ static uint8_t memory[CAPACITY + 2];
 static uint8_t *const payload = memory + 1;
 static speiz_encoder_t encoder;
 static speiz_decoder_t decoder;
-static sample_t samples[SPEIZ_CODEC_MAX_SAMPLES + 1];
+static sample_t samples[SPEIZ_CHUNK_MAX_SAMPLES + 1];
 
 void setUp(void) {
   memset(memory, GUARD, sizeof memory);
@@ -31,10 +31,17 @@ void tearDown(void) {}
 
 static bool add(sample_t sample) { return speiz_encoder_add(&encoder, sample.time, sample.value); }
 
+static void start_reading(uint16_t size, uint16_t count) {
+  const speiz_chunk_header_t chunk = {
+      .first_time = encoder.first_time, .samples = count, .payload_size = size};
+  speiz_decoder_init(&decoder, &chunk, payload);
+}
+
 static void check_reading_returns(const sample_t *expected, uint32_t count, uint16_t size) {
   uint64_t time;
   int32_t value;
-  speiz_decoder_init(&decoder, payload, size, encoder.first_time);
+  TEST_ASSERT_EQUAL_UINT16(count, encoder.samples);
+  start_reading(size, encoder.samples);
   for (uint32_t i = 0; i < count; i++) {
     TEST_ASSERT_EQUAL_INT(1, speiz_decoder_next(&decoder, &time, &value));
     TEST_ASSERT_EQUAL_HEX64(expected[i].time, time);
@@ -62,8 +69,8 @@ static void fill_with_temperatures(uint64_t first_time, uint32_t count) {
 /* The expected bytes were calculated by a separate program. If they change, the format on flash
  * changed: raise SPEIZ_FORMAT_VERSION and correct docs/format.md. */
 static void test_format_stays_the_same(void) {
-  const uint8_t first[] = {0x07, 0x27, 0x5C, 0x00, 0x62, 0x00, 0x00, 0x00, 0xC0, 0x1B};
-  const uint8_t second[] = {0x07, 0x27, 0x5C, 0x20, 0xE2, 0x00, 0x00, 0xC1, 0x1B};
+  const uint8_t first[] = {0x27, 0x5C, 0x00, 0x62, 0x00, 0x00, 0x00, 0xC0, 0x1B};
+  const uint8_t second[] = {0x27, 0x5C, 0x20, 0xE2, 0x00, 0x00, 0xC1, 0x1B};
 
   fill_with_temperatures(1000, 8);
   TEST_ASSERT_EQUAL_UINT16(sizeof first, write_and_check(samples, 8));
@@ -123,12 +130,12 @@ static void test_wrong_clock_starts_a_new_chunk(void) {
 }
 
 static void test_chunk_holds_at_most_256_samples(void) {
-  fill_with_temperatures(0, SPEIZ_CODEC_MAX_SAMPLES + 1);
-  for (uint32_t i = 0; i < SPEIZ_CODEC_MAX_SAMPLES; i++) {
+  fill_with_temperatures(0, SPEIZ_CHUNK_MAX_SAMPLES + 1);
+  for (uint32_t i = 0; i < SPEIZ_CHUNK_MAX_SAMPLES; i++) {
     TEST_ASSERT_TRUE(add(samples[i]));
   }
-  TEST_ASSERT_FALSE(add(samples[SPEIZ_CODEC_MAX_SAMPLES]));
-  check_reading_returns(samples, SPEIZ_CODEC_MAX_SAMPLES, speiz_encoder_finish(&encoder));
+  TEST_ASSERT_FALSE(add(samples[SPEIZ_CHUNK_MAX_SAMPLES]));
+  check_reading_returns(samples, SPEIZ_CHUNK_MAX_SAMPLES, speiz_encoder_finish(&encoder));
 }
 
 /* Long runs with extreme jumps in between take the most bits per number, and long runs without them
@@ -146,7 +153,7 @@ static void fill_and_check(uint16_t capacity, uint32_t zeros_in_16) {
   uint32_t count = 0;
 
   memset(memory, GUARD, sizeof memory);
-  while (count < SPEIZ_CODEC_MAX_SAMPLES) {
+  while (count < SPEIZ_CHUNK_MAX_SAMPLES) {
     samples[count] = (sample_t){time, (int32_t)value};
     if (!add(samples[count])) {
       break;
@@ -213,7 +220,7 @@ static void test_random_series_survive(void) {
     uint64_t time = next_random();
     uint32_t value = next_random();
     uint32_t count = 0;
-    while (count < SPEIZ_CODEC_MAX_SAMPLES) {
+    while (count < SPEIZ_CHUNK_MAX_SAMPLES) {
       samples[count] = (sample_t){time, (int32_t)value};
       if (!add(samples[count])) {
         break;
@@ -234,12 +241,9 @@ static void test_payload_with_missing_data_is_noticed(void) {
     TEST_ASSERT_TRUE(add((sample_t){time, (int32_t)next_random()}));
     time += next_random();
   }
-  uint16_t size = speiz_encoder_finish(&encoder);
-  payload[0] = 255;
-
   uint32_t count = 0;
   int result;
-  speiz_decoder_init(&decoder, payload, size, 0);
+  start_reading(speiz_encoder_finish(&encoder), SPEIZ_CHUNK_MAX_SAMPLES);
   while ((result = speiz_decoder_next(&decoder, &time, &value)) == 1) {
     count++;
   }
@@ -248,42 +252,37 @@ static void test_payload_with_missing_data_is_noticed(void) {
   TEST_ASSERT_EQUAL_INT(0, speiz_decoder_next(&decoder, &time, &value));
 }
 
-static void test_payload_that_is_one_byte_short_is_noticed(void) {
+static void test_payload_that_is_too_short_is_noticed(void) {
   uint64_t time;
   int32_t value;
   TEST_ASSERT_TRUE(add((sample_t){0, INT32_MIN}));
   uint16_t size = speiz_encoder_finish(&encoder);
-  speiz_decoder_init(&decoder, payload, (uint16_t)(size - 1), 0);
-  TEST_ASSERT_EQUAL_INT(-1, speiz_decoder_next(&decoder, &time, &value));
-}
-
-static void test_payload_without_samples_is_handled(void) {
-  uint64_t time;
-  int32_t value;
-  TEST_ASSERT_TRUE(add((sample_t){1, 2}));
-  speiz_decoder_init(&decoder, payload, speiz_encoder_finish(&encoder), 1); /* never read */
-  speiz_decoder_init(&decoder, payload, 0, 0);
-  TEST_ASSERT_EQUAL_INT(0, speiz_decoder_next(&decoder, &time, &value));
-  speiz_decoder_init(&decoder, payload, 1, 0);
-  TEST_ASSERT_EQUAL_INT(-1, speiz_decoder_next(&decoder, &time, &value));
+  while (--size > 0) {
+    start_reading(size, 1);
+    TEST_ASSERT_EQUAL_INT(-1, speiz_decoder_next(&decoder, &time, &value));
+    TEST_ASSERT_EQUAL_INT(0, speiz_decoder_next(&decoder, &time, &value));
+  }
 }
 
 static void test_random_bytes_never_break_the_reader(void) {
   for (uint32_t round = 0; round < 1000; round++) {
-    uint16_t size = (uint16_t)(next_random() % 65);
+    const speiz_chunk_header_t chunk = {.first_time = UINT64_MAX,
+                                        .samples =
+                                            (uint16_t)(1 + next_random() % SPEIZ_CHUNK_MAX_SAMPLES),
+                                        .payload_size = (uint16_t)(1 + next_random() % 64)};
     /* The payload ends where the memory ends, so ASan notices a read past it. */
-    uint8_t *start = memory + sizeof memory - size;
+    uint8_t *start = memory + sizeof memory - chunk.payload_size;
     uint64_t time;
     int32_t value;
-    for (uint32_t i = 0; i < size; i++) {
+    for (uint32_t i = 0; i < chunk.payload_size; i++) {
       start[i] = (uint8_t)next_random();
     }
-    speiz_decoder_init(&decoder, start, size, UINT64_MAX);
+    speiz_decoder_init(&decoder, &chunk, start);
     uint32_t count = 0;
     while (speiz_decoder_next(&decoder, &time, &value) == 1) {
       count++;
     }
-    TEST_ASSERT_LESS_OR_EQUAL_UINT32(SPEIZ_CODEC_MAX_SAMPLES, count);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(chunk.samples, count);
   }
 }
 
@@ -301,8 +300,9 @@ static void test_samples_survive_on_flash(void) {
   for (uint32_t i = 0; i < 16; i++) {
     TEST_ASSERT_TRUE(add(samples[i]));
   }
-  speiz_chunk_header_t header = {.payload_size = speiz_encoder_finish(&encoder),
-                                 .first_time = encoder.first_time};
+  speiz_chunk_header_t header = {.first_time = encoder.first_time,
+                                 .samples = encoder.samples,
+                                 .payload_size = speiz_encoder_finish(&encoder)};
   TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log, &header, payload));
 
   speiz_reader_init(&reader, &flash);
@@ -310,6 +310,7 @@ static void test_samples_survive_on_flash(void) {
   flash.read(flash.ctx, reader.place.block, reader.chunk.payload_off, payload,
              reader.chunk.payload_size);
   encoder.first_time = reader.chunk.first_time;
+  encoder.samples = reader.chunk.samples;
   check_reading_returns(samples, 16, reader.chunk.payload_size);
 }
 
@@ -327,8 +328,7 @@ int main(void) {
   RUN_TEST(test_smallest_buffer_takes_two_samples_of_any_size);
   RUN_TEST(test_random_series_survive);
   RUN_TEST(test_payload_with_missing_data_is_noticed);
-  RUN_TEST(test_payload_that_is_one_byte_short_is_noticed);
-  RUN_TEST(test_payload_without_samples_is_handled);
+  RUN_TEST(test_payload_that_is_too_short_is_noticed);
   RUN_TEST(test_random_bytes_never_break_the_reader);
   RUN_TEST(test_samples_survive_on_flash);
   return UNITY_END();

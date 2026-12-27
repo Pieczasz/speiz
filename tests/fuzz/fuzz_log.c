@@ -30,6 +30,7 @@ static bool erasing_can_fail;
 static uint32_t newest_end; /* behind the newest chunk that must be readable */
 
 static uint8_t payload_byte(uint32_t number, uint32_t i) { return (uint8_t)(number * 31 + i * 7); }
+static uint16_t samples_of(uint32_t number) { return (uint16_t)(1 + number % 256); }
 
 /* The upper half moves the clock far back and forth, the lower half tells the chunks apart. */
 static uint64_t time_of(uint32_t number) {
@@ -42,6 +43,7 @@ static void expect_right_content(uint32_t block, const speiz_chunk_header_t *hea
 
   assert(number < chunk_count);
   assert(header->first_time == time_of(number));
+  assert(header->samples == samples_of(number));
   assert(header->payload_size == chunks[number].size);
   assert(header->series == chunks[number].series);
   assert(flash.read(flash.ctx, block, header->payload_off, payload, header->payload_size) == 0);
@@ -97,8 +99,10 @@ static bool append(uint8_t size, uint8_t series) {
   uint8_t payload[MAX_PAYLOAD];
   uint32_t number = chunk_count++;
   uint16_t payload_size = (uint16_t)(1 + size % MAX_PAYLOAD);
-  speiz_chunk_header_t header = {
-      .first_time = time_of(number), .payload_size = payload_size, .series = series};
+  speiz_chunk_header_t header = {.first_time = time_of(number),
+                                 .samples = samples_of(number),
+                                 .payload_size = payload_size,
+                                 .series = series};
 
   for (uint32_t i = 0; i < payload_size; i++) {
     payload[i] = payload_byte(number, i);

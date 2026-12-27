@@ -46,6 +46,7 @@ Every chunk is filled up with `FF` to a multiple of `prog_size`.
 | 0 | 4 | Checksum |
 | 4 | 1 | Bits 0 to 6: series, 127 is reserved for the library. Bit 7: the next field exists |
 | 5 | 0 to 1 | Bits 0 to 6: restarts since the block was started, bit 7: second try. Both are 0 if this byte does not exist |
+| behind it | 1 | Number of samples minus 1 |
 | behind it | 1 to 2 | Payload size, a varint |
 | behind it | 1 to 10 | Time of the first sample minus the start time of the block, a zigzag varint |
 | behind it | payload size | Payload |
@@ -66,14 +67,13 @@ To find all chunks of a block:
 
 If speiz cannot read a chunk back after writing it, it writes the chunk again into another block and
 sets the second-try bit. Later both copies may be readable. Skip a chunk with this bit if the chunk
-that was read before it, also in another block, has the same series, first time, boot number and
-`crc32c(0, payload)`.
+that was read before it, also in another block, has the same series, number of samples, first time,
+boot number and `crc32c(0, payload)`.
 
 ## Payload
 
-The first byte is the number of samples minus 1. Then come two lists of numbers. The values are read
-forwards from the second byte, and the times backwards from the last byte. Every byte is read from
-its highest bit to its lowest.
+A payload is two lists of numbers. The values are read forwards from the first byte, and the times
+backwards from the last byte. Every byte is read from its highest bit to its lowest.
 
 | List | First number | Every other number |
 |---|---|---|
@@ -103,8 +103,8 @@ A code starts with ones and a 0 that ends them:
   `low` if there were no ones. Add the number of ones if there were 2 or more.
 - 16 ones, without a 0 behind them: the code is the next 32 bits. Add 16 to `low`.
 
-`run` stays between 0 and 120, and `low` between 0 and 208. The number of samples tells where a list
-ends. The last zeros can be more than it needs.
+`run` stays between 0 and 120, and `low` between 0 and 208. The number of samples in the header
+tells where a list ends. The last zeros can be more than it needs.
 
 ## Example
 
@@ -122,21 +122,21 @@ E8 03 00 00 00 00 00 00   start time 1000
 00 00 00 00               not used
 A1 60 58 F8               checksum
 
-D3 53 F4 68               checksum
+05 A8 26 7C               checksum
 03                        series 3
-0A                        payload size 10
-00                        first time: 1000 + 0
 07                        8 samples
+09                        payload size 9
+00                        first time: 1000 + 0
 27 5C 00 62 00            values
 00 00 C0 1B               times
 FF FF FF                  up to a multiple of 4
 
-E7 6B 11 17               checksum
+06 EA 4A 24               checksum
 84                        series 4, and the next byte exists
 01                        1 restart, so boot number 2
-04                        payload size 4
-87 68                     first time: 1000 + 500, because 1000 is the zigzag of 500
 00                        1 sample
+03                        payload size 3
+87 68                     first time: 1000 + 500, because 1000 is the zigzag of 500
 12 40 00                  value -5
 FF FF FF                  up to a multiple of 4
 ```

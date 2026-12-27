@@ -21,7 +21,7 @@ static int next_chunk(const speiz_flash_t *flash, speiz_place_t *place,
 }
 
 static bool is_second_copy(const speiz_chunk_header_t *header, const speiz_chunk_header_t *last) {
-  return header->second_try && header->series == last->series &&
+  return header->second_try && header->series == last->series && header->samples == last->samples &&
          header->first_time == last->first_time && header->boot_id == last->boot_id &&
          header->payload_crc == last->payload_crc;
 }

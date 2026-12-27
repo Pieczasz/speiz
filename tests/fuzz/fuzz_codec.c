@@ -13,28 +13,26 @@ typedef struct sample {
   int32_t value;
 } sample_t;
 
-static sample_t samples[SPEIZ_CODEC_MAX_SAMPLES];
+static sample_t samples[SPEIZ_CHUNK_MAX_SAMPLES];
 
 /* On the heap and without spare bytes, so that the sanitizer notices every access outside. */
 static uint8_t *exact_copy(const uint8_t *data, size_t size) {
-  uint8_t *copy = malloc(size > 0 ? size : 1);
+  uint8_t *copy = malloc(size);
   assert(copy != NULL);
-  if (size > 0) {
-    memcpy(copy, data, size);
-  }
+  memcpy(copy, data, size);
   return copy;
 }
 
-static uint32_t decode(const uint8_t *data, uint16_t size, uint64_t first_time, int *end) {
-  uint8_t *payload = exact_copy(data, size);
+static uint32_t decode(const speiz_chunk_header_t *chunk, const uint8_t *data, int *end) {
+  uint8_t *payload = exact_copy(data, chunk->payload_size);
   speiz_decoder_t decoder;
   uint64_t time;
   int32_t value;
   uint32_t count = 0;
 
-  speiz_decoder_init(&decoder, payload, size, first_time);
+  speiz_decoder_init(&decoder, chunk, payload);
   while ((*end = speiz_decoder_next(&decoder, &time, &value)) == 1) {
-    assert(count < SPEIZ_CODEC_MAX_SAMPLES);
+    assert(count < chunk->samples);
     samples[count++] = (sample_t){time, value};
   }
   assert(speiz_decoder_next(&decoder, &time, &value) == 0);
@@ -58,8 +56,10 @@ static void expect_same_after_encoding(const sample_t *expected, uint32_t count,
   assert(added > 0);
 
   uint16_t size = speiz_encoder_finish(&encoder);
-  assert(size > 0 && size <= capacity);
-  assert(decode(payload, size, encoder.first_time, &end) == added);
+  const speiz_chunk_header_t chunk = {
+      .first_time = encoder.first_time, .samples = encoder.samples, .payload_size = size};
+  assert(size > 0 && size <= capacity && encoder.samples == added);
+  assert(decode(&chunk, payload, &end) == added);
   assert(end == 0);
   for (uint32_t i = 0; i < added; i++) {
     assert(samples[i].time == expected[i].time && samples[i].value == expected[i].value);
@@ -67,10 +67,13 @@ static void expect_same_after_encoding(const sample_t *expected, uint32_t count,
   free(payload);
 }
 
-static void fuzz_payload(const uint8_t *data, size_t size) {
-  sample_t decoded[SPEIZ_CODEC_MAX_SAMPLES];
+static void fuzz_payload(const uint8_t *data, size_t size, uint8_t samples_minus_1) {
+  const speiz_chunk_header_t chunk = {.first_time = UINT64_MAX / 2,
+                                      .samples = (uint16_t)(samples_minus_1 + 1),
+                                      .payload_size = (uint16_t)size};
+  sample_t decoded[SPEIZ_CHUNK_MAX_SAMPLES];
   int end;
-  uint32_t count = decode(data, (uint16_t)size, UINT64_MAX / 2, &end);
+  uint32_t count = decode(&chunk, data, &end);
 
   memcpy(decoded, samples, sizeof decoded);
   if (count > 0) {
@@ -79,11 +82,11 @@ static void fuzz_payload(const uint8_t *data, size_t size) {
 }
 
 static void fuzz_samples(const uint8_t *data, size_t size, uint8_t extra_capacity) {
-  sample_t chosen[SPEIZ_CODEC_MAX_SAMPLES] = {0};
+  sample_t chosen[SPEIZ_CHUNK_MAX_SAMPLES] = {0};
   uint64_t time = 0;
   uint32_t count = 0;
 
-  for (; size >= MAX_SAMPLE_SIZE && count < SPEIZ_CODEC_MAX_SAMPLES; count++) {
+  for (; size >= MAX_SAMPLE_SIZE && count < SPEIZ_CHUNK_MAX_SAMPLES; count++) {
     uint32_t step;
     memcpy(&step, data, sizeof step);
     memcpy(&chosen[count].value, data + sizeof step, sizeof chosen[count].value);
@@ -99,11 +102,11 @@ static void fuzz_samples(const uint8_t *data, size_t size, uint8_t extra_capacit
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
-  if (size < 2 || size > MAX_CAPACITY) {
+  if (size < 3 || size > MAX_CAPACITY) {
     return -1;
   }
   if (data[0] % 2 == 0) {
-    fuzz_payload(data + 1, size - 1);
+    fuzz_payload(data + 2, size - 2, data[1]);
   } else {
     fuzz_samples(data + 2, size - 2, data[1]);
   }

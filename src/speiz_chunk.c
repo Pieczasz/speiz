@@ -37,6 +37,7 @@ static uint8_t *put_fields(uint8_t *end, const speiz_chunk_header_t *header,
 
   uint8_t *start = put_varint_before(end, zigzag(header->first_time - block_header->first_time));
   start = put_varint_before(start, header->payload_size);
+  *--start = (uint8_t)(header->samples - 1u);
   if (restarts != 0) {
     *--start = (uint8_t)restarts;
     series |= RESTARTS_FOLLOW;
@@ -52,6 +53,7 @@ static const uint8_t *get_fields(const uint8_t *start, speiz_chunk_header_t *hea
   uint64_t time;
   uint32_t series = *start++;
   uint32_t restarts = series >= RESTARTS_FOLLOW ? *start++ : 0;
+  header->samples = (uint16_t)(*start++ + 1u);
   start = get_varint(start, PAYLOAD_SIZE_VARINT_MAX, &payload_size);
   start = get_varint(start, TIME_VARINT_MAX, &time);
 

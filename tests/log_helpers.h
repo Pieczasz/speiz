@@ -53,6 +53,7 @@ static inline uint8_t series_of(uint32_t number) { return (uint8_t)(number % 3);
 static inline uint16_t payload_size_of(uint32_t number) {
   return (uint16_t)(1 + number * 13 % MAX_PAYLOAD);
 }
+static inline uint16_t samples_of(uint32_t number) { return (uint16_t)(1 + number % 256); }
 static inline uint8_t payload_byte(uint32_t number, uint32_t i) {
   return (uint8_t)(number * 31 + i);
 }
@@ -61,8 +62,10 @@ static inline speiz_chunk_header_t make_chunk(uint32_t number, uint8_t *payload)
   for (uint32_t i = 0; i < payload_size_of(number); i++) {
     payload[i] = payload_byte(number, i);
   }
-  return (speiz_chunk_header_t){
-      .first_time = number, .payload_size = payload_size_of(number), .series = series_of(number)};
+  return (speiz_chunk_header_t){.first_time = number,
+                                .samples = samples_of(number),
+                                .payload_size = payload_size_of(number),
+                                .series = series_of(number)};
 }
 
 static inline int append(uint32_t number) {
@@ -96,6 +99,7 @@ static inline void read_all(content_t *content) {
     uint32_t number = (uint32_t)reader.chunk.first_time;
 
     TEST_ASSERT_EQUAL_UINT8(series_of(number), reader.chunk.series);
+    TEST_ASSERT_EQUAL_UINT16(samples_of(number), reader.chunk.samples);
     TEST_ASSERT_EQUAL_UINT16(payload_size_of(number), reader.chunk.payload_size);
     TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, reader.place.block, reader.chunk.payload_off,
                                         payload, reader.chunk.payload_size));

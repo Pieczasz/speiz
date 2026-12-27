@@ -36,6 +36,7 @@ static void test_full_ring_keeps_the_newest_chunks(void) {
 
 static int append_zeros(speiz_chunk_header_t header) {
   uint8_t payload[BLOCK_SIZE] = {0};
+  header.samples = 1;
   return speiz_log_append(&log_, &header, payload);
 }
 
@@ -64,7 +65,7 @@ static void test_series_that_cannot_be_stored_are_refused(void) {
 }
 
 static void test_chunks_fill_a_block_to_the_last_byte(void) {
-  const uint16_t payload_size = 25; /* 32 bytes with the header */
+  const uint16_t payload_size = 24; /* 32 bytes with the header */
   open_log();
   for (uint32_t i = 0; i < (BLOCK_SIZE - SPEIZ_BLOCK_HEADER_SIZE) / 32; i++) {
     TEST_ASSERT_EQUAL_INT(0, append_zeros((speiz_chunk_header_t){.payload_size = payload_size}));
@@ -74,7 +75,7 @@ static void test_chunks_fill_a_block_to_the_last_byte(void) {
 }
 
 static void test_padding_on_flash_stays_erased(void) {
-  const uint16_t payload_size = 2; /* 9 bytes with the header */
+  const uint16_t payload_size = 1; /* 9 bytes with the header */
   new_chip(BLOCK_COUNT, 8);
   open_log();
   TEST_ASSERT_EQUAL_INT(0, append_zeros((speiz_chunk_header_t){.payload_size = payload_size}));

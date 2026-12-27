@@ -2,16 +2,14 @@
 #ifndef SPEIZ_CODEC_H
 #define SPEIZ_CODEC_H
 
+#include "speiz_chunk.h"
 #include "speiz_rlgr.h"
 
-#include <stdbool.h>
-
-#define SPEIZ_CODEC_MAX_SAMPLES 256u
 #define SPEIZ_CODEC_MIN_CAPACITY 24u /* enough for two samples of any size */
 
 /* Values grow forwards and times grow backwards from the end, so both fit in one buffer. */
 typedef struct speiz_encoder {
-  uint64_t first_time; /* belongs in the chunk header, not in the payload */
+  uint64_t first_time; /* belongs in the chunk header, like `samples` */
   uint64_t last_time;
   uint32_t last_step;
   uint32_t last_value;
@@ -19,6 +17,7 @@ typedef struct speiz_encoder {
   speiz_bit_writer_t time_bits;
   speiz_rlgr_t value_coder;
   speiz_rlgr_t time_coder;
+  uint16_t samples;
 } speiz_encoder_t;
 
 typedef struct speiz_decoder {
@@ -40,8 +39,8 @@ bool speiz_encoder_add(speiz_encoder_t *encoder, uint64_t time, int32_t value);
 /* Returns the payload size. The next sample starts a new payload in the same buffer. */
 uint16_t speiz_encoder_finish(speiz_encoder_t *encoder);
 
-void speiz_decoder_init(speiz_decoder_t *decoder, const uint8_t *payload, uint16_t payload_size,
-                        uint64_t first_time);
+void speiz_decoder_init(speiz_decoder_t *decoder, const speiz_chunk_header_t *chunk,
+                        const uint8_t *payload);
 
 /* Returns 1, 0 at the end, or -1 if the payload ends too early. */
 int speiz_decoder_next(speiz_decoder_t *decoder, uint64_t *time, int32_t *value);

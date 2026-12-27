@@ -39,11 +39,11 @@ static void decode(uint32_t block, const speiz_chunk_header_t *header) {
   uint32_t samples = 0;
 
   assert(flash.read(flash.ctx, block, header->payload_off, payload, header->payload_size) == 0);
-  speiz_decoder_init(&decoder, payload, header->payload_size, header->first_time);
+  speiz_decoder_init(&decoder, header, payload);
   while (speiz_decoder_next(&decoder, &time, &value) == 1) {
     samples++;
   }
-  assert(samples <= SPEIZ_CODEC_MAX_SAMPLES);
+  assert(samples <= header->samples);
 }
 
 static speiz_chunk_header_t read_all(void) {
@@ -74,7 +74,8 @@ static bool a_number_is_used_twice(void) {
 
 static void append_and_find_it(void) {
   const uint8_t payload = 0;
-  speiz_chunk_header_t header = {.first_time = FIRST_TIME, .payload_size = 1, .series = 7};
+  speiz_chunk_header_t header = {
+      .first_time = FIRST_TIME, .samples = 1, .payload_size = 1, .series = 7};
 
   if (speiz_log_append(&log_, &header, &payload) == 0 && !a_number_is_used_twice()) {
     speiz_chunk_header_t newest = read_all();

@@ -7,16 +7,18 @@
 
 #include <stdbool.h>
 
-#define SPEIZ_CHUNK_MAX_HEADER_SIZE 18u /* 4 + 1 + 1 + 2 + 10, see docs/format.md */
+#define SPEIZ_CHUNK_MAX_HEADER_SIZE 19u /* 4 + 1 + 1 + 1 + 2 + 10, see docs/format.md */
+#define SPEIZ_CHUNK_MAX_SAMPLES 256u
 #define SPEIZ_CHUNK_MAX_RESTARTS 127u
 #define SPEIZ_CHUNK_MAX_SERIES 127u /* reserved for speiz itself, applications use 0 to 126 */
 
 typedef struct speiz_chunk_header {
   uint64_t first_time;
-  uint32_t boot_id; /* at most SPEIZ_CHUNK_MAX_RESTARTS more than the one of the block */
-  uint16_t payload_size;
-  uint8_t series;  /* at most SPEIZ_CHUNK_MAX_SERIES */
-  bool second_try; /* the first try may have left a readable copy */
+  uint32_t boot_id;      /* at most SPEIZ_CHUNK_MAX_RESTARTS more than the one of the block */
+  uint16_t samples;      /* 1 to SPEIZ_CHUNK_MAX_SAMPLES */
+  uint16_t payload_size; /* at least 1, and it must fit in a block */
+  uint8_t series;        /* at most SPEIZ_CHUNK_MAX_SERIES */
+  bool second_try;       /* the first try may have left a readable copy */
   /* speiz_chunk_find and speiz_chunk_write set these two. */
   uint32_t payload_crc;
   uint32_t payload_off;

@@ -318,7 +318,7 @@ static uint8_t first_byte_on_flash(uint32_t number) {
   return first_byte;
 }
 
-static const uint32_t TORN = 25; /* 33 bytes, so usually its last byte is alone in a unit */
+static const uint32_t TORN = 48; /* 33 bytes, so usually its last byte is alone in a unit */
 
 /* The power fails before the last byte of TORN, and the next chunk happens to start with this byte.
  * So TORN becomes valid after all, and a reader continues behind it, inside of the next chunk. */
@@ -842,13 +842,14 @@ static void test_equal_chunks_of_one_boot_are_all_read(void) {
 
 static void test_only_the_same_chunk_counts_as_a_copy(void) {
   const speiz_chunk_header_t chunks[] = {
-      {.first_time = 5, .boot_id = 1, .payload_size = 3, .series = 1},
-      {.first_time = 5, .boot_id = 1, .payload_size = 3, .series = 2, .second_try = true},
-      {.first_time = 6, .boot_id = 1, .payload_size = 3, .series = 2, .second_try = true},
-      {.first_time = 6, .boot_id = 1, .payload_size = 4, .series = 2, .second_try = true},
-      {.first_time = 6, .boot_id = 2, .payload_size = 4, .series = 2, .second_try = true},
-      {.first_time = 6, .boot_id = 2, .payload_size = 4, .series = 2},
-      {.first_time = 6, .boot_id = 2, .payload_size = 4, .series = 2, .second_try = true},
+      {5, .boot_id = 1, .samples = 7, .payload_size = 3, .series = 1},
+      {5, .boot_id = 1, .samples = 7, .payload_size = 3, .series = 2, .second_try = true},
+      {6, .boot_id = 1, .samples = 7, .payload_size = 3, .series = 2, .second_try = true},
+      {6, .boot_id = 1, .samples = 8, .payload_size = 3, .series = 2, .second_try = true},
+      {6, .boot_id = 1, .samples = 8, .payload_size = 4, .series = 2, .second_try = true},
+      {6, .boot_id = 2, .samples = 8, .payload_size = 4, .series = 2, .second_try = true},
+      {6, .boot_id = 2, .samples = 8, .payload_size = 4, .series = 2},
+      {6, .boot_id = 2, .samples = 8, .payload_size = 4, .series = 2, .second_try = true},
   };
   const uint32_t count = sizeof chunks / sizeof chunks[0];
   uint32_t found = 0;
@@ -866,6 +867,7 @@ static void test_only_the_same_chunk_counts_as_a_copy(void) {
   speiz_reader_init(&reader, &flash);
   while (speiz_reader_next(&reader) == 1) {
     TEST_ASSERT_EQUAL_UINT64(chunks[found].first_time, reader.chunk.first_time);
+    TEST_ASSERT_EQUAL_UINT16(chunks[found].samples, reader.chunk.samples);
     TEST_ASSERT_EQUAL(chunks[found].second_try, reader.chunk.second_try);
     found++;
   }

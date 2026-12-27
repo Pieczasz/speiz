@@ -26,6 +26,7 @@ struct Flash {
 struct ChunkHeader {
     first_time: u64,
     boot_id: u32,
+    samples: u16,
     payload_size: u16,
     series: u8,
     second_try: bool,
@@ -73,6 +74,7 @@ fn main() {
     let mut log: Log = [0; 16];
     let mut header = ChunkHeader {
         first_time: 0x1122334455667788,
+        samples: 1,
         payload_size: 5,
         ..Default::default()
     };
