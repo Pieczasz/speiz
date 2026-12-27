@@ -20,8 +20,8 @@ uint32_t speiz_block_after(const speiz_flash_t *flash, uint32_t block) {
   return block + 1 < flash->block_count ? block + 1 : 0;
 }
 
-int speiz_block_header_write(const speiz_flash_t *flash, uint32_t block,
-                             const speiz_block_header_t *header) {
+void speiz_block_header_write(const speiz_flash_t *flash, uint32_t block,
+                              const speiz_block_header_t *header) {
   uint64_t aligned[SPEIZ_BLOCK_HEADER_SIZE / 8]; /* see the comment at `prog` in speiz.h */
   uint8_t *bytes = (uint8_t *)aligned;
 
@@ -35,7 +35,7 @@ int speiz_block_header_write(const speiz_flash_t *flash, uint32_t block,
   put_le64(bytes + OFFSET_FIRST_TIME, header->first_time);
   put_le32(bytes + OFFSET_RESERVED, 0);
   put_le32(bytes + OFFSET_CRC, speiz_crc32c(0, bytes, OFFSET_CRC));
-  return flash->prog(flash->ctx, block, 0, bytes, sizeof aligned);
+  (void)flash->prog(flash->ctx, block, 0, bytes, sizeof aligned);
 }
 
 int speiz_block_header_read(const speiz_flash_t *flash, uint32_t block,

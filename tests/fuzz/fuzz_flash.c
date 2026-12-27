@@ -73,7 +73,7 @@ static void make_header_valid(uint32_t block) {
   memcpy(&header, start, sizeof header);
   header.block_seq >>= 1; /* higher numbers take longer than a chip lives */
   memset(start, 0xFF, SPEIZ_BLOCK_HEADER_SIZE);
-  assert(speiz_block_header_write(&flash, block, &header) == 0);
+  speiz_block_header_write(&flash, block, &header);
 }
 
 /* The input: flash settings, which headers are valid, the 3 parts of an id, bytes on the flash. */

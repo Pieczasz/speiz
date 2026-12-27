@@ -85,11 +85,15 @@ static int start_block(speiz_log_t *log, uint32_t block, uint64_t first_time) {
   header->boot_id = log->boot_id;
   log->current.block = block;
   log->current.off = SPEIZ_BLOCK_HEADER_SIZE;
-  bool works =
-      flash->erase(flash->ctx, block) == 0 && speiz_block_header_write(flash, block, header) == 0 &&
-      speiz_block_header_read(flash, block, &found) == 1 && found.block_seq == header->block_seq;
-  header->crc = found.crc;
-  log->write_off = works ? SPEIZ_BLOCK_HEADER_SIZE : flash->block_size;
+  log->write_off = flash->block_size;
+  if (flash->erase(flash->ctx, block) != 0) {
+    return 0;
+  }
+  speiz_block_header_write(flash, block, header);
+  if (speiz_block_header_read(flash, block, &found) == 1 && found.block_seq == header->block_seq) {
+    header->crc = found.crc;
+    log->write_off = SPEIZ_BLOCK_HEADER_SIZE;
+  }
   return 0;
 }
 

@@ -10,9 +10,9 @@
 /* The blocks form a ring. */
 uint32_t speiz_block_after(const speiz_flash_t *flash, uint32_t block);
 
-/* The block must be erased before. Returns 0, or another number if it cannot be written. */
-int speiz_block_header_write(const speiz_flash_t *flash, uint32_t block,
-                             const speiz_block_header_t *header);
+/* The block must be erased before. Only reading the header shows whether writing worked. */
+void speiz_block_header_write(const speiz_flash_t *flash, uint32_t block,
+                              const speiz_block_header_t *header);
 
 /* Returns 1, 0 if the block is erased or damaged, or an error. Only a 1 changes `header`. */
 int speiz_block_header_read(const speiz_flash_t *flash, uint32_t block,

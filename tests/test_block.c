@@ -37,9 +37,7 @@ static const speiz_block_header_t EXAMPLE = {
 void setUp(void) { result = 0; }
 void tearDown(void) {}
 
-static void write_example(void) {
-  TEST_ASSERT_EQUAL_INT(0, speiz_block_header_write(&FLASH, 3, &EXAMPLE));
-}
+static void write_example(void) { speiz_block_header_write(&FLASH, 3, &EXAMPLE); }
 
 static int read_example(void) {
   speiz_block_header_t header;
@@ -144,9 +142,9 @@ static void test_read_notices_every_other_size(void) {
   TEST_ASSERT_EQUAL_UINT32(1, valid);
 }
 
-static void test_errors_of_the_flash_are_reported(void) {
+static void test_read_errors_are_reported(void) {
+  write_example();
   for (result = -1; result <= 1; result += 2) {
-    TEST_ASSERT_EQUAL_INT(result, speiz_block_header_write(&FLASH, 3, &EXAMPLE));
     TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_FLASH, read_example());
   }
 }
@@ -172,7 +170,7 @@ int main(void) {
   RUN_TEST(test_read_rejects_other_data_with_a_correct_checksum);
   RUN_TEST(test_read_reports_every_other_version);
   RUN_TEST(test_read_notices_every_other_size);
-  RUN_TEST(test_errors_of_the_flash_are_reported);
+  RUN_TEST(test_read_errors_are_reported);
   RUN_TEST(test_only_a_valid_block_changes_the_header);
   return UNITY_END();
 }

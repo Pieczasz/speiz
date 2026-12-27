@@ -870,13 +870,18 @@ static int prog_and_report_an_error(void *ctx, uint32_t block, uint32_t off, con
 }
 
 /* For example because the driver does not wait long enough. */
-static void test_chunk_that_can_be_read_is_saved_even_if_the_flash_reports_an_error(void) {
+static void test_errors_of_writes_that_worked_make_no_difference(void) {
+  static uint8_t expected[sizeof memory];
+
   open_log();
-  save(1);
+  save_range(1, 20);
+  memcpy(expected, memory, sizeof memory);
+
+  setUp();
+  open_log();
   flash.prog = prog_and_report_an_error;
-  save_range(2, 3);
-  TEST_ASSERT_EQUAL_UINT32(0, log_.current.block);
-  EXPECT_CHUNKS(1, 2, 3);
+  save_range(1, 20);
+  TEST_ASSERT_EQUAL_MEMORY(expected, memory, sizeof memory);
 }
 
 static uint32_t bytes_really_erased;
@@ -1060,7 +1065,7 @@ int main(void) {
   RUN_TEST(test_newest_block_stays_if_all_others_are_broken);
   RUN_TEST(test_write_protected_flash_is_noticed);
   RUN_TEST(test_older_chunk_in_the_same_place_does_not_count_as_saved);
-  RUN_TEST(test_chunk_that_can_be_read_is_saved_even_if_the_flash_reports_an_error);
+  RUN_TEST(test_errors_of_writes_that_worked_make_no_difference);
   RUN_TEST(test_chunks_left_behind_by_a_bad_erase_are_never_read);
   RUN_TEST(test_block_that_cannot_be_erased_keeps_its_chunks);
   RUN_TEST(test_number_of_a_failed_block_is_not_used_again);
