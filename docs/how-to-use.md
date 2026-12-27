@@ -102,9 +102,9 @@ while ((count = speiz_read(&history, last_id, samples, 32)) > 0 && send_to_serve
   notice the rest.
 - speiz erases other data in its blocks without asking. So give it blocks that nothing else uses.
 - If other code uses the same chip or the same bus, lock it inside of your three functions.
-- A chip that does not answer looks erased, for example when a cable is loose. While the device runs,
-  `speiz_save` notices that and erases nothing. But at the start it looks like a new chip. So check
-  the ID of the chip then, and return an error from `read` if it is wrong.
+- A chip that does not answer looks erased, for example when a cable is loose. While the device
+  runs, `speiz_save` notices that and erases nothing. But at the start it looks like a new chip. So
+  check the ID of the chip then, and return an error from `read` if it is wrong.
 - Never return an error from `read` because data is damaged. speiz finds the damage itself, but it
   stops at an error, and that would be forever.
 - If you use the flash inside of the microcontroller: some, such as STM32L4 and STM32G4, raise an
@@ -132,7 +132,7 @@ was measured on a real board yet.
 
 - Three sensors with one sample per minute start a new block about twice a day. An erase usually
   takes 45 ms, but an old chip can need 400 ms.
-- One call erases more than one block only if a block is broken, or if it saves more than fits in one.
+- One call only erases more than one block if a block is broken, or if it saves more than one holds.
 - With blocks of 64 KB, `speiz_open` takes about 100 ms, and more than half a second if the power
   has failed often. The last `speiz_read` of an upload can take 60 ms.
 - The first save on an empty chip looks at all blocks once more. With 8 MB that takes 30 ms.
