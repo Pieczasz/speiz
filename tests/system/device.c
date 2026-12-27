@@ -60,12 +60,17 @@ static uint64_t read_clock(void) {
 static void write_clock(uint64_t now) {
   (void)fseek(clock_file, 0, SEEK_SET);
   (void)fwrite(&now, 1, sizeof now, clock_file);
+  (void)fflush(clock_file);
 }
 
-static FILE *open_file(const char *name) {
-  FILE *file = fopen(name, "r+b");
-  (void)setvbuf(file, NULL, _IONBF, 0);
-  return file;
+/* Without a buffer every byte is written alone, so the power can fail between any two. */
+static void open_files(void) {
+  static char clock_buffer[sizeof(uint64_t)]; /* but half a time would be wrong */
+
+  chip_file = fopen("flash.bin", "r+b");
+  (void)setvbuf(chip_file, NULL, _IONBF, 0);
+  clock_file = fopen("clock.bin", "r+b");
+  (void)setvbuf(clock_file, clock_buffer, _IOFBF, sizeof clock_buffer);
 }
 
 int main(void) {
@@ -82,8 +87,7 @@ int main(void) {
                                         .save_after_time = SAVE_AFTER_SECONDS};
   static speiz_t history;
 
-  chip_file = open_file("flash.bin");
-  clock_file = open_file("clock.bin");
+  open_files();
   uint64_t now = (read_clock() / RUN_SECONDS + 1) * RUN_SECONDS;
 
   int result = speiz_open(&history, &config);
