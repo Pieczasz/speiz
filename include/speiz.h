@@ -45,8 +45,9 @@ typedef struct speiz_flash {
   uint32_t block_count; /* at least 2, but then one broken block stops the saving */
   uint16_t prog_size;   /* smallest unit that can be written: 1, 2, 4, 8, 16 or 32 bytes */
 
-  /* A chip that does not answer looks erased, so return an error if you notice that. `off` and
-   * `len` can be odd. */
+  /* A chip that does not answer looks erased, so return an error if you notice that. But never
+   * return an error because data is damaged, for example by a power cut. speiz finds the damage
+   * itself, and an error stops it. `off` and `len` can be odd. */
   int (*read)(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t len);
 
   /* Never crosses a multiple of 32, so also not the end of a page. `off` and `len` are multiples of
@@ -101,8 +102,8 @@ int speiz_open(speiz_t *speiz, const speiz_config_t *config);
  * taken. */
 int speiz_add(speiz_t *speiz, uint32_t series, uint64_t time, int32_t value);
 
-/* Saves everything that waits. 0 means that all of it is on flash. An error shows that the flash
- * does not work, but nothing is lost. */
+/* Saves everything that waits. 0 means that all of it is on flash. After an error it still waits,
+ * but up to 4 of the oldest blocks can be lost. */
 int speiz_save(speiz_t *speiz);
 
 /* Copies saved samples, the ones behind the id `after`. Start with 0, then use the id of the last

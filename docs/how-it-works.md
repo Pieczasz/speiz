@@ -199,7 +199,8 @@ new sample is "now" for all series. The distance to it counts in both directions
 clock is set back by a day, a sample that waits would wait for one more day.
 
 A sample stays in memory until it is on flash. So if saving fails, `speiz_add` still returns 0, and
-the next call tries again. It only returns an error if there is no room left.
+the next call tries again. It only returns an error if the sample has no room before something is
+saved: if the memory is full, or if its series needs a new chunk.
 
 ## What happens on flash
 
@@ -349,9 +350,13 @@ All of this runs on GitHub after every push. It cannot show how a real chip beha
 ## What it does not promise
 
 - After an error of the flash a sample can come twice, with two ids. That happens if a chunk was
-  written but could not be read back, and more samples were added before the next try.
+  written but could not be read back, and more samples were added before the next try, or if it was
+  the first one on the chip.
 - An error of the flash can also make the boot number go up, because the log is opened again.
 - A read error right after writing looks like a failed write. Then the oldest block may be erased
   earlier than needed.
+- If the header of the newest block goes bad later, this block is lost, and after a restart its
+  number is used again. Then a server that knows samples of the old one misses new ones, at most one
+  block, because their ids are lower.
 - Saving stops if more than three blocks next to each other are broken, or if only one good block is
   left. The history stays readable.
