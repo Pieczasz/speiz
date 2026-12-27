@@ -128,8 +128,12 @@ the functions are used. Files without a folder are in `src/`.
     their samples. The tests are `tests/test_speiz.c`, `tests/test_speiz_read.c` and
     `tests/test_speiz_faults.c`, one for every promise in `speiz.h`. All three use
     `tests/speiz_helpers.h`.
-14. `tests/fuzz/` tries millions of unusual inputs, and `port/qemu/` starts the tests on a simulated
-    board.
+14. `tests/story.h` plays a random story on a small device, for example "add 20 samples, cut the
+    power while speiz writes, restart". After every step it compares what `speiz_read` returns with
+    a list of all samples. `tests/test_stories.c` plays 300 stories, and `tests/fuzz/fuzz_speiz.c`
+    as many as it can in a minute.
+15. The other programs in `tests/fuzz/` try unusual inputs for single parts, and flash with random
+    bytes on it. `port/qemu/` starts the tests on a simulated board.
 
 Not sure why a line is there? Remove it and run `make test`. The name of the test that fails usually
 tells you.

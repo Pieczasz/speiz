@@ -80,7 +80,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: clang --version
-      - run: make -j3 fuzz
+      - run: make -j4 fuzz
       - name: Keep the input that broke something
         if: failure()
         uses: actions/upload-artifact@v7

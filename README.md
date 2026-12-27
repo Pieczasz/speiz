@@ -44,7 +44,7 @@ make test-m0        # run the same tests on a simulated Cortex-M0 board (needs Q
 make test-cpp       # check that a C++ program can use the library
 make test-rust      # check that a Rust program can use the library
 make coverage       # fail below 100% line, branch and MC/DC coverage (needs GCC 14 or newer)
-make -j3 fuzz       # try unusual inputs for a minute (needs clang)
+make -j4 fuzz       # try unusual inputs for a minute (needs clang)
 make size           # cross-compile for Cortex-M0+ and check the 8 KB flash budget
 make check-symbols  # fail if the library references malloc, printf and friends
 make format         # clang-format the sources

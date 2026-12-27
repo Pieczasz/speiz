@@ -132,10 +132,10 @@ $(Q)/%.elf: tests/%.c tests/unity/unity.c $(LIB_SRC) $(PORT_SRC) port/qemu/start
 
 # ---------------------------------------------------------------- fuzzing (needs clang)
 # Interesting inputs are kept in build/fuzz, so the next run continues from there.
-fuzz: $(F_RUN) ## Try unusual inputs for FUZZ_SECONDS=60 each, `make -j3 fuzz` runs all at once
+fuzz: $(F_RUN) ## Try unusual inputs for FUZZ_SECONDS=60 each, `make -j4 fuzz` runs all at once
 
 $(F_RUN): FUZZ_MAX_LEN = 1024
-$(F)/fuzz_log.run: FUZZ_MAX_LEN = 256 # many short stories find more than a few long ones
+$(F)/fuzz_log.run $(F)/fuzz_speiz.run: FUZZ_MAX_LEN = 256 # many short stories find more than a few long ones
 
 $(F_RUN): $(F)/%.run: $(F)/%
 	@mkdir -p $<-inputs
@@ -146,7 +146,7 @@ $(F_RUN): $(F)/%.run: $(F)/%
 $(F)/fuzz_flash: FUZZ_LIB_SRC = $(filter-out src/speiz_crc32c.c,$(LIB_SRC))
 $(F)/%: FUZZ_LIB_SRC = $(LIB_SRC)
 
-$(F)/%: tests/fuzz/%.c $(LIB_SRC) $(PORT_SRC) $(wildcard include/*.h src/*.h port/*.h)
+$(F)/%: tests/fuzz/%.c $(LIB_SRC) $(PORT_SRC) $(wildcard include/*.h src/*.h port/*.h tests/*.h)
 	@mkdir -p $(@D)
 	$(FUZZ_CC) $(STD) $(TESTWARN) -O1 -g -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all \
 	  -Iinclude -Isrc -Iport $< $(FUZZ_LIB_SRC) $(PORT_SRC) -o $@

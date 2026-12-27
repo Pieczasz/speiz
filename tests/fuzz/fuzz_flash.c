@@ -1,20 +1,19 @@
 /* SPDX-License-Identifier: MIT */
 #include "flash_ram.h"
-#include "speiz_codec.h"
-#include "speiz_log.h"
-#include "speiz_reader.h"
+#include "speiz_block.h"
 
 #include <assert.h>
 #include <string.h>
 
 #define BLOCK_SIZE 128u
 #define MAX_BLOCK_COUNT 4u
-#define FIRST_TIME 12345u
+#define SETTINGS_SIZE 5u
 
-static uint8_t memory[BLOCK_SIZE * MAX_BLOCK_COUNT];
+static uint8_t chip[BLOCK_SIZE * MAX_BLOCK_COUNT];
+static uint8_t memory[100];
 static speiz_flash_ram_t ram;
 static speiz_flash_t flash;
-static speiz_log_t log_;
+static speiz_t history;
 static int (*ram_prog)(void *ctx, uint32_t block, uint32_t off, const void *buf, uint32_t len);
 
 /* Replaces the real checksum, which the fuzzer could never guess. */
@@ -26,44 +25,32 @@ uint32_t speiz_crc32c(uint32_t crc, const void *data, size_t len) {
 static int prog_only_erased_bytes(void *ctx, uint32_t block, uint32_t off, const void *buf,
                                   uint32_t len) {
   for (uint32_t i = 0; i < len; i++) {
-    assert(memory[block * BLOCK_SIZE + off + i] == 0xFF);
+    assert(chip[block * BLOCK_SIZE + off + i] == 0xFF);
   }
   return ram_prog(ctx, block, off, buf, len);
 }
 
-static void decode(uint32_t block, const speiz_chunk_header_t *header) {
-  speiz_decoder_t decoder;
-  uint64_t time;
-  int32_t value;
-  uint32_t samples = 0;
-  int result;
+/* Returns the last sample. */
+static speiz_sample_t read_all(void) {
+  speiz_sample_t samples[32];
+  speiz_sample_t last = {0};
+  int count;
 
-  speiz_decoder_init(&decoder, &flash, block, header);
-  while ((result = speiz_decoder_next(&decoder, &time, &value)) == 1) {
-    samples++;
+  while ((count = speiz_read(&history, last.id, samples, 32)) > 0) {
+    for (int i = 0; i < count; i++) {
+      assert(samples[i].id > last.id);
+      last = samples[i];
+    }
   }
-  assert(result == 0 && samples <= header->samples);
-}
-
-static speiz_chunk_header_t read_all(void) {
-  speiz_reader_t reader;
-  uint32_t chunks = 0;
-  int found;
-
-  speiz_reader_init(&reader, &flash);
-  while ((found = speiz_reader_next(&reader)) == 1) {
-    assert(++chunks < sizeof memory);
-    decode(reader.place.block, &reader.chunk);
-  }
-  assert(found == 0);
-  return reader.chunk;
+  assert(count == 0);
+  return last;
 }
 
 /* speiz never uses a number twice. If it still happens, only one of the blocks is read. */
 static bool a_number_is_used_twice(void) {
   for (uint32_t i = 0; i < flash.block_count; i++) {
     for (uint32_t k = 0; k < i; k++) {
-      if (memcmp(memory + i * BLOCK_SIZE + 8, memory + k * BLOCK_SIZE + 8, 4) == 0) {
+      if (memcmp(chip + i * BLOCK_SIZE + 8, chip + k * BLOCK_SIZE + 8, 4) == 0) {
         return true;
       }
     }
@@ -71,20 +58,17 @@ static bool a_number_is_used_twice(void) {
   return false;
 }
 
-static void append_and_find_it(void) {
-  const uint8_t payload = 0;
-  speiz_chunk_header_t header = {
-      .first_time = FIRST_TIME, .samples = 1, .payload_size = 1, .series = 7};
-
-  if (speiz_log_append(&log_, &header, &payload) == 0 && !a_number_is_used_twice()) {
-    speiz_chunk_header_t newest = read_all();
-    assert(newest.first_time == FIRST_TIME && newest.series == 7);
+static void add_and_find(uint32_t series, uint64_t time, int32_t value) {
+  assert(speiz_add(&history, series, time, value) == 0);
+  if (speiz_save(&history) == 0 && !a_number_is_used_twice()) {
+    speiz_sample_t last = read_all();
+    assert(last.series == series && last.time == time && last.value == value);
   }
 }
 
 /* Uses the bytes that are there as the fields of a valid header. */
 static void make_header_valid(uint32_t block) {
-  uint8_t *start = memory + block * BLOCK_SIZE;
+  uint8_t *start = chip + block * BLOCK_SIZE;
   speiz_block_header_t header;
   memcpy(&header, start, sizeof header);
   header.block_seq >>= 1; /* higher numbers take longer than a chip lives */
@@ -92,31 +76,37 @@ static void make_header_valid(uint32_t block) {
   assert(speiz_block_header_write(&flash, block, &header) == 0);
 }
 
+/* The input: flash settings, which headers are valid, the 3 parts of an id, bytes on the flash. */
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
-  static uint8_t before[sizeof memory];
+  static uint8_t before[sizeof chip];
+  const speiz_config_t config = {
+      .flash = &flash, .memory = memory, .memory_size = sizeof memory, .save_after_samples = 1};
+  speiz_sample_t sample;
 
-  if (size < 2 || size - 2 > sizeof memory) {
+  if (size < SETTINGS_SIZE || size - SETTINGS_SIZE > sizeof chip) {
     return -1;
   }
   uint16_t prog_size = (uint16_t)(1u << data[0] % 6);
   uint32_t block_count = 2u + data[0] / 6 % (MAX_BLOCK_COUNT - 1);
-  speiz_flash_ram_init(&ram, &flash, memory, BLOCK_SIZE, block_count, prog_size);
+  speiz_flash_ram_init(&ram, &flash, chip, BLOCK_SIZE, block_count, prog_size);
   ram_prog = flash.prog;
   flash.prog = prog_only_erased_bytes;
 
-  memcpy(memory, data + 2, size - 2);
+  memcpy(chip, data + SETTINGS_SIZE, size - SETTINGS_SIZE);
   for (uint32_t block = 0; block < block_count; block++) {
     if ((data[1] >> block & 1) != 0) {
       make_header_valid(block);
     }
   }
-  memcpy(before, memory, sizeof memory);
+  memcpy(before, chip, sizeof chip);
 
-  if (speiz_log_open(&log_, &flash) == 0) {
+  if (speiz_open(&history, &config) == 0) {
     read_all();
-    append_and_find_it();
+    uint64_t any_id = (uint64_t)data[2] << 32 | (uint64_t)data[3] << 8 | data[4];
+    assert(speiz_read(&history, any_id, &sample, 1) >= 0);
+    add_and_find(7, 12345, -1);
   } else {
-    assert(memcmp(memory, before, sizeof memory) == 0);
+    assert(memcmp(chip, before, sizeof chip) == 0);
   }
   return 0;
 }
