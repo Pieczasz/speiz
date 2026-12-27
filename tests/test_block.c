@@ -101,20 +101,28 @@ static void test_read_rejects_every_single_flipped_bit(void) {
   }
 }
 
+/* The example with another byte at `off`, and the right checksum for it. */
+static void write_with_byte(uint32_t off, uint32_t byte) {
+  write_example();
+  bytes[off] = (uint8_t)byte;
+  put_le32(bytes + 28, speiz_crc32c(0, bytes, 28));
+}
+
 static void test_read_rejects_other_data_with_a_correct_checksum(void) {
-  for (uint32_t i = 0; i < 2; i++) {
-    write_example();
-    bytes[i]++;
-    put_le32(bytes + 28, speiz_crc32c(0, bytes, 28));
-    TEST_ASSERT_EQUAL_INT(0, read_example());
+  for (uint32_t byte = 0; byte <= UINT8_MAX; byte++) {
+    write_with_byte(0, byte);
+    TEST_ASSERT_EQUAL_INT(byte == 'S', read_example());
+    write_with_byte(1, byte);
+    TEST_ASSERT_EQUAL_INT(byte == 'P', read_example());
   }
 }
 
-static void test_read_reports_another_version(void) {
-  write_example();
-  bytes[2] = SPEIZ_FORMAT_VERSION + 1;
-  put_le32(bytes + 28, speiz_crc32c(0, bytes, 28));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_FORMAT, read_example());
+static void test_read_reports_every_other_version(void) {
+  for (uint32_t version = 0; version <= UINT8_MAX; version++) {
+    int expected = version == SPEIZ_FORMAT_VERSION ? 1 : SPEIZ_ERROR_FORMAT;
+    write_with_byte(2, version);
+    TEST_ASSERT_EQUAL_INT(expected, read_example());
+  }
 }
 
 static void test_read_notices_every_other_size(void) {
@@ -162,7 +170,7 @@ int main(void) {
   RUN_TEST(test_read_rejects_zeroed_flash);
   RUN_TEST(test_read_rejects_every_single_flipped_bit);
   RUN_TEST(test_read_rejects_other_data_with_a_correct_checksum);
-  RUN_TEST(test_read_reports_another_version);
+  RUN_TEST(test_read_reports_every_other_version);
   RUN_TEST(test_read_notices_every_other_size);
   RUN_TEST(test_errors_of_the_flash_are_reported);
   RUN_TEST(test_only_a_valid_block_changes_the_header);

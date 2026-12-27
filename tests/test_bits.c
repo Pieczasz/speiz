@@ -60,6 +60,21 @@ static void test_reading_returns_what_was_written(void) {
   check_round_trip(SIZE - 1, SPEIZ_BACKWARDS);
 }
 
+static int (*ram_read)(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t len);
+
+static int read_behind_64_kb(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t len) {
+  return ram_read(ctx, block, off - 0x10000, buf, len);
+}
+
+static void test_payload_can_be_behind_the_first_64_kb(void) {
+  speiz_bit_reader_t reader = {
+      .flash = &flash, .first = 0x10000 + FIRST, .size = SIZE, .direction = SPEIZ_FORWARDS};
+  ram_read = flash.read;
+  flash.read = read_behind_64_kb;
+  bytes[0] = 0x5A;
+  TEST_ASSERT_EQUAL_HEX32(0x5A, speiz_get_bits(&reader, 8));
+}
+
 static void test_bits_after_the_end_are_zero_but_count_as_used(void) {
   speiz_bit_reader_t reader = {
       .flash = &flash, .first = FIRST, .size = 1, .direction = SPEIZ_FORWARDS};
@@ -86,6 +101,7 @@ int main(void) {
   RUN_TEST(test_backwards_fills_the_bytes_before_the_first);
   RUN_TEST(test_only_the_lowest_bits_are_written);
   RUN_TEST(test_reading_returns_what_was_written);
+  RUN_TEST(test_payload_can_be_behind_the_first_64_kb);
   RUN_TEST(test_bits_after_the_end_are_zero_but_count_as_used);
   RUN_TEST(test_8_bytes_are_read_at_once_and_errors_are_remembered);
   return UNITY_END();

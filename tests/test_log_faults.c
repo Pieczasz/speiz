@@ -19,6 +19,12 @@ static uint8_t *payload_on_flash(uint32_t number) {
   return memory + reader.place.block * BLOCK_SIZE + reader.chunk.payload_off;
 }
 
+static void expect_no_gaps(void) {
+  for (uint32_t i = 1; i < after.chunks; i++) {
+    TEST_ASSERT_EQUAL_UINT32(after.number[i - 1] + 1, after.number[i]);
+  }
+}
+
 static void expect_ascending_numbers(void) {
   for (uint32_t i = 1; i < after.chunks; i++) {
     TEST_ASSERT_GREATER_THAN_UINT32(after.number[i - 1], after.number[i]);
@@ -319,12 +325,15 @@ static uint8_t first_byte_on_flash(uint32_t number) {
 }
 
 static const uint32_t TORN = 48; /* 33 bytes, so usually its last byte is alone in a unit */
+static const uint32_t SAME_PAYLOAD =
+    256 * MAX_PAYLOAD; /* chunk n + SAME_PAYLOAD has the same as n */
 
 /* The power fails before the last byte of TORN, and the next chunk happens to start with this byte.
- * So TORN becomes valid after all, and a reader continues behind it, inside of the next chunk. */
-static uint32_t save_a_chunk_that_completes_a_torn_one(void) {
+ * So TORN becomes valid after all, and a reader continues behind it, inside of the next chunk. The
+ * number of that chunk is TORN plus a multiple of `step`. */
+static uint32_t save_a_chunk_that_completes_a_torn_one(uint32_t step) {
   const uint8_t last_byte = payload_byte(TORN, payload_size_of(TORN) - 1u);
-  uint32_t next = TORN + 1;
+  uint32_t next = TORN + step;
 
   units_until_cut = 32u / flash.prog_size;
   flash.prog = cut_power_during_a_chunk;
@@ -333,8 +342,8 @@ static uint32_t save_a_chunk_that_completes_a_torn_one(void) {
   restart();
   TEST_ASSERT_LESS_THAN_UINT32(TORN, newest_chunk());
 
-  while (first_byte_on_flash(next) != last_byte || payload_size_of(next) > 20) {
-    next++;
+  while (first_byte_on_flash(next) != last_byte || payload_size_of(next) > payload_size_of(TORN)) {
+    next += step;
   }
   save(next);
   return next;
@@ -342,11 +351,13 @@ static uint32_t save_a_chunk_that_completes_a_torn_one(void) {
 
 static void test_chunk_that_completes_the_one_before_it_is_not_lost(void) {
   for (uint16_t prog_size = 1; prog_size <= 32; prog_size *= 2) {
-    new_chip(BLOCK_COUNT, prog_size);
-    open_log();
-    save(1);
-    uint32_t next = save_a_chunk_that_completes_a_torn_one();
-    EXPECT_CHUNKS(1, TORN, next);
+    for (uint32_t step = 1; step <= SAME_PAYLOAD; step += SAME_PAYLOAD - 1) {
+      new_chip(BLOCK_COUNT, prog_size);
+      open_log();
+      save(1);
+      uint32_t next = save_a_chunk_that_completes_a_torn_one(step);
+      EXPECT_CHUNKS(1, TORN, next);
+    }
   }
 }
 
@@ -359,7 +370,7 @@ static void test_chunk_that_completes_the_first_one_of_a_block_costs_no_history(
     save_in_new_block(2);
     save_in_new_block(3);
     log_.write_off = BLOCK_SIZE;
-    uint32_t next = save_a_chunk_that_completes_a_torn_one();
+    uint32_t next = save_a_chunk_that_completes_a_torn_one(1);
     EXPECT_CHUNKS(1, 2, 3, next);
   }
 }
@@ -640,13 +651,13 @@ static void test_one_read_error_during_append_does_not_stop_saving(void) {
         TEST_ASSERT_EQUAL_UINT32(newest, newest_chunk());
         save(newest + 1);
         TEST_ASSERT_EQUAL_UINT32(newest + 1, newest_chunk());
-        TEST_ASSERT_EQUAL_UINT32(newest, after.number[after.chunks - 2]);
+        TEST_ASSERT_GREATER_THAN_UINT32(1, after.chunks);
+        expect_no_gaps();
       }
     }
   }
 }
 
-/* The chunk cannot be written into block 1, and then block 2 cannot be read. */
 /* ---------------------------------------------------------------- broken blocks */
 
 static const speiz_flash_ram_fault_t FAULTS[] = {
@@ -839,20 +850,23 @@ static void test_write_protected_flash_is_noticed(void) {
 
 /* The older chunk looked erased when the log was opened, and the flash cannot be written now. */
 static void test_older_chunk_in_the_same_place_does_not_count_as_saved(void) {
-  open_log();
-  save(1);
-  log_.current.off = SPEIZ_BLOCK_HEADER_SIZE;
-  log_.write_off = SPEIZ_BLOCK_HEADER_SIZE;
-  flash.prog = ignore_prog;
   TEST_ASSERT_EQUAL_UINT32(payload_size_of(1), payload_size_of(61));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_FLASH, append(61));
-  EXPECT_CHUNKS(1);
+  for (uint32_t older = 1; older <= 61; older += 60) {
+    setUp();
+    open_log();
+    save(older);
+    log_.current.off = SPEIZ_BLOCK_HEADER_SIZE;
+    log_.write_off = SPEIZ_BLOCK_HEADER_SIZE;
+    flash.prog = ignore_prog;
+    TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_FLASH, append(older == 1 ? 61 : 1));
+    EXPECT_CHUNKS(older);
+  }
 }
 
 static int prog_and_report_an_error(void *ctx, uint32_t block, uint32_t off, const void *buf,
                                     uint32_t len) {
   prog_only_if_erased(ctx, block, off, buf, len);
-  return SPEIZ_FLASH_RAM_ERROR;
+  return 1;
 }
 
 /* For example because the driver does not wait long enough. */
@@ -893,6 +907,7 @@ static void test_chunks_left_behind_by_a_bad_erase_are_never_read(void) {
 }
 
 static void test_block_that_cannot_be_erased_keeps_its_chunks(void) {
+  ram.strict = false; /* many chips write over old data without an error */
   open_log();
   save_range(1, 2);
   save_in_new_block(3);
@@ -958,38 +973,56 @@ static void test_equal_chunks_of_one_boot_are_all_read(void) {
   }
 }
 
-static void test_only_the_same_chunk_counts_as_a_copy(void) {
-  const speiz_chunk_header_t chunks[] = {
-      {5, .boot_id = 1, .samples = 7, .payload_size = 3, .series = 1},
-      {5, .boot_id = 1, .samples = 7, .payload_size = 3, .series = 2, .second_try = true},
-      {6, .boot_id = 1, .samples = 7, .payload_size = 3, .series = 2, .second_try = true},
-      {6, .boot_id = 1, .samples = 8, .payload_size = 3, .series = 2, .second_try = true},
-      {6, .boot_id = 1, .samples = 8, .payload_size = 4, .series = 2, .second_try = true},
-      {6, .boot_id = 2, .samples = 8, .payload_size = 4, .series = 2, .second_try = true},
-      {6, .boot_id = 2, .samples = 8, .payload_size = 4, .series = 2},
-      {6, .boot_id = 2, .samples = 8, .payload_size = 4, .series = 2, .second_try = true},
-  };
-  const uint32_t count = sizeof chunks / sizeof chunks[0];
-  uint32_t found = 0;
+/* Saves both, and returns how many of them a reader finds. The first one has the payload 100. */
+static uint32_t read_two_chunks(speiz_chunk_header_t first, speiz_chunk_header_t second,
+                                uint8_t second_payload) {
+  const uint8_t payloads[2] = {100, second_payload};
 
+  setUp();
   open_log();
-  for (uint32_t i = 0; i < count; i++) {
-    const uint8_t payload[4] = {0};
-    speiz_chunk_header_t header = chunks[i];
-    log_.boot_id = header.boot_id;
-    log_.second_try = header.second_try;
-    TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log_, &header, payload));
-  }
+  save(1); /* the first one starts a block, and sets the boot number */
+  log_.boot_id = first.boot_id;
+  TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log_, &first, &payloads[0]));
+  log_.boot_id = second.boot_id;
+  log_.second_try = second.second_try;
+  TEST_ASSERT_EQUAL_INT(0, speiz_log_append(&log_, &second, &payloads[1]));
 
   speiz_reader_t reader;
+  uint32_t found = 0;
   speiz_reader_init(&reader, &flash);
   while (speiz_reader_next(&reader) == 1) {
-    TEST_ASSERT_EQUAL_UINT64(chunks[found].first_time, reader.chunk.first_time);
-    TEST_ASSERT_EQUAL_UINT16(chunks[found].samples, reader.chunk.samples);
-    TEST_ASSERT_EQUAL(chunks[found].second_try, reader.chunk.second_try);
     found++;
   }
-  TEST_ASSERT_EQUAL_UINT32(count - 1, found);
+  return found - 1;
+}
+
+static void test_only_the_same_chunk_counts_as_a_copy(void) {
+  const speiz_chunk_header_t first = {
+      .first_time = 9, .boot_id = 9, .samples = 9, .payload_size = 1, .series = 9};
+  speiz_chunk_header_t second = first;
+
+  TEST_ASSERT_EQUAL_UINT32(2, read_two_chunks(first, second, 100));
+  second.second_try = true;
+  TEST_ASSERT_EQUAL_UINT32(1, read_two_chunks(first, second, 100));
+
+  for (uint32_t number = 8; number <= 10; number += 2) {
+    speiz_chunk_header_t other = second;
+    other.first_time = number;
+    TEST_ASSERT_EQUAL_UINT32(2, read_two_chunks(first, other, 100));
+    other = second;
+    other.boot_id = number;
+    TEST_ASSERT_EQUAL_UINT32(2, read_two_chunks(first, other, 100));
+    other = second;
+    other.samples = (uint16_t)number;
+    TEST_ASSERT_EQUAL_UINT32(2, read_two_chunks(first, other, 100));
+    other = second;
+    other.series = (uint8_t)number;
+    TEST_ASSERT_EQUAL_UINT32(2, read_two_chunks(first, other, 100));
+  }
+  for (uint32_t payload = 0; payload <= UINT8_MAX; payload++) {
+    TEST_ASSERT_EQUAL_UINT32(payload == 100 ? 1 : 2,
+                             read_two_chunks(first, second, (uint8_t)payload));
+  }
 }
 
 int main(void) {

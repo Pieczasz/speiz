@@ -5,6 +5,7 @@
 #include <string.h>
 
 static speiz_sample_t samples[50];
+static uint64_t ids[50];
 
 void setUp(void) { new_chip(BLOCK_SIZE, 4); }
 void tearDown(void) {}
@@ -29,7 +30,6 @@ static void test_sample_comes_back_with_all_its_fields(void) {
 
 /* So the server only has to remember one number. */
 static void test_reading_goes_on_behind_every_id(void) {
-  static uint64_t ids[40];
   config.save_after_samples = 7;
   open_history();
   for (uint32_t i = 0; i < 20; i++) {
@@ -136,9 +136,15 @@ static void test_reading_behind_an_id_needs_few_reads(void) {
     add(NOISE, i, noise(i));
   }
   int count = read_after(0, 50);
-  speiz_flash_ram_fail_read_after(&ram, 1000);
-  TEST_ASSERT_EQUAL_INT(1, read_after(samples[count - 2].id, 1));
-  TEST_ASSERT_LESS_THAN_UINT32(40, 1000 - ram.reads_until_error);
+  TEST_ASSERT_GREATER_THAN_INT(20, count);
+  for (int i = 0; i < count; i++) {
+    ids[i] = samples[i].id;
+  }
+  for (int i = 0; i + 1 < count; i++) {
+    speiz_flash_ram_fail_read_after(&ram, 1000);
+    TEST_ASSERT_EQUAL_INT(1, read_after(ids[i], 1));
+    TEST_ASSERT_LESS_THAN_UINT32(40, 1000 - ram.reads_until_error);
+  }
 }
 
 static speiz_sample_t right[48];

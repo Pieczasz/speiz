@@ -109,6 +109,17 @@ static void test_largest_numbers_survive(void) {
   TEST_ASSERT_EQUAL_UINT8(208, rlgr.number_level);
 }
 
+/* So no part of a number is cut off. */
+static void test_every_single_bit_survives_at_every_level(void) {
+  for (uint32_t level = 0; level <= 208; level += 8) {
+    for (uint32_t bit = 0; bit < 32; bit++) {
+      const uint32_t number = 1u << bit;
+      rlgr.number_level = (uint8_t)level;
+      write_and_check(&number, 1);
+    }
+  }
+}
+
 static void test_longest_run_is_limited(void) {
   const uint32_t zeros = 200000;
   for (uint32_t i = 0; i < zeros; i++) {
@@ -159,6 +170,7 @@ int main(void) {
   RUN_TEST(test_zeros_take_almost_no_space);
   RUN_TEST(test_levels_continue_after_a_new_start);
   RUN_TEST(test_largest_numbers_survive);
+  RUN_TEST(test_every_single_bit_survives_at_every_level);
   RUN_TEST(test_longest_run_is_limited);
   RUN_TEST(test_one_number_never_takes_more_than_the_maximum);
   RUN_TEST(test_random_numbers_of_every_size_survive);

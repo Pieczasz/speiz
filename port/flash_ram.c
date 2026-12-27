@@ -19,6 +19,11 @@ static bool is_erased(const uint8_t *bytes, uint32_t len) {
   return true;
 }
 
+static int next_error(speiz_flash_ram_t *ram) {
+  ram->last_error = ram->last_error == 1 ? -1 : 1;
+  return ram->last_error;
+}
+
 static bool power_survives_one_unit(speiz_flash_ram_t *ram) {
   if (ram->cut_armed) {
     if (ram->units_until_cut == 0) {
@@ -90,7 +95,7 @@ static int ram_read(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t
 
   check_range(ram, block, off, len);
   if (!ram->powered || read_fails(ram)) {
-    return SPEIZ_FLASH_RAM_ERROR;
+    return next_error(ram);
   }
   memcpy(buf, block_start(ram, block) + off, len);
   return 0;
@@ -103,23 +108,23 @@ static int ram_prog(void *ctx, uint32_t block, uint32_t off, const void *buf, ui
   check_range(ram, block, off, len);
   check_write(ram, off, buf, len);
   if (!ram->powered) {
-    return SPEIZ_FLASH_RAM_ERROR;
+    return next_error(ram);
   }
 
   uint8_t *target = block_start(ram, block) + off;
   if (ram->strict && !is_erased(target, len)) {
-    return SPEIZ_FLASH_RAM_ERROR;
+    return next_error(ram);
   }
   if (has_fault(ram, block, SPEIZ_FLASH_RAM_PROG_FAILS) ||
       (off > 0 && has_fault(ram, block, SPEIZ_FLASH_RAM_PROG_FAILS_BEHIND_THE_START))) {
-    return SPEIZ_FLASH_RAM_ERROR;
+    return next_error(ram);
   }
 
   ram->prog_calls++;
   for (uint32_t unit = 0; unit < len; unit += ram->prog_size) {
     if (!power_survives_one_unit(ram)) {
       prog_half(ram, target + unit, data + unit);
-      return SPEIZ_FLASH_RAM_ERROR;
+      return next_error(ram);
     }
     for (uint32_t i = unit; i < unit + ram->prog_size; i++) {
       target[i] &= data[i]; /* NOR flash can only turn 1 bits into 0 bits */
@@ -137,14 +142,14 @@ static int ram_erase(void *ctx, uint32_t block) {
 
   check_range(ram, block, 0, 0);
   if (!ram->powered || has_fault(ram, block, SPEIZ_FLASH_RAM_ERASE_FAILS)) {
-    return SPEIZ_FLASH_RAM_ERROR;
+    return next_error(ram);
   }
   if (has_fault(ram, block, SPEIZ_FLASH_RAM_ERASE_DOES_NOTHING)) {
     return 0;
   }
   if (!power_survives_one_unit(ram)) {
     erase_half(ram, block_start(ram, block));
-    return SPEIZ_FLASH_RAM_ERROR;
+    return next_error(ram);
   }
   memset(block_start(ram, block), 0xFF, ram->block_size);
   ram->erase_calls++;

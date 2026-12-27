@@ -147,6 +147,13 @@ static void test_erased_and_zeroed_flash_hold_no_chunk(void) {
   TEST_ASSERT_EQUAL_UINT32(BLOCK_SIZE, place.off);
 }
 
+static void test_chunk_without_a_payload_does_not_count(void) {
+  speiz_chunk_header_t empty = SMALL_CHUNK;
+  empty.payload_size = 0;
+  TEST_ASSERT_TRUE(write_at(OFFSET, empty));
+  TEST_ASSERT_EQUAL_INT(0, find_from(OFFSET));
+}
+
 static void test_no_chunk_fits_at_the_end_of_a_block(void) {
   memset(memory, 0x01, sizeof memory);
   for (uint32_t off = BLOCK_SIZE - 8; off <= BLOCK_SIZE; off++) {
@@ -290,6 +297,7 @@ int main(void) {
   RUN_TEST(test_every_number_of_samples_survives);
   RUN_TEST(test_chunk_only_counts_in_its_own_block);
   RUN_TEST(test_erased_and_zeroed_flash_hold_no_chunk);
+  RUN_TEST(test_chunk_without_a_payload_does_not_count);
   RUN_TEST(test_no_chunk_fits_at_the_end_of_a_block);
   RUN_TEST(test_every_single_flipped_bit_is_noticed);
   RUN_TEST(test_torn_chunk_is_never_valid);

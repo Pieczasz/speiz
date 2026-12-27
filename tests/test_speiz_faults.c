@@ -44,6 +44,8 @@ static void test_flash_that_cannot_be_used_is_refused(void) {
   flash.block_count = BLOCK_COUNT;
   flash.block_size = 2 * SPEIZ_MAX_BLOCK_SIZE;
   expect_refused(SPEIZ_ERROR_USAGE);
+  flash.block_size = SPEIZ_MAX_BLOCK_SIZE;
+  TEST_ASSERT_EQUAL_INT(0, speiz_open(&history, &config));
 }
 
 static void test_flash_with_other_settings_is_left_alone_until_it_is_erased(void) {

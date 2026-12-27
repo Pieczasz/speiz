@@ -6,9 +6,6 @@
 
 #include <stdbool.h>
 
-/* Only 0 means success, and the drivers of many chips return positive errors. */
-#define SPEIZ_FLASH_RAM_ERROR 1
-
 typedef enum speiz_flash_ram_fault {
   SPEIZ_FLASH_RAM_ERASE_FAILS,
   SPEIZ_FLASH_RAM_ERASE_DOES_NOTHING,
@@ -36,6 +33,8 @@ typedef struct speiz_flash_ram {
 
   bool read_error_armed;
   uint32_t reads_until_error;
+
+  int last_error; /* only 0 means success, so errors are 1 and -1 in turn */
 
   uint32_t broken_blocks;
   speiz_flash_ram_fault_t fault;

@@ -25,11 +25,16 @@ static void test_samples_wait_until_there_are_enough(void) {
 }
 
 static void test_samples_wait_until_the_first_one_is_old_enough(void) {
-  config.save_after_time = 15 * MINUTE;
-  open_history();
-  for (uint32_t i = 0; i < 50; i++) {
-    add(TEMPERATURE, i * MINUTE, 20);
-    TEST_ASSERT_EQUAL_UINT32((i + 1) / 16 * 16, count_saved(TEMPERATURE));
+  const uint64_t seconds[] = {1,
+                              10000000}; /* the second one makes 15 minutes larger than 32 bits */
+  for (uint32_t unit = 0; unit < 2; unit++) {
+    setUp();
+    config.save_after_time = 15 * MINUTE * seconds[unit];
+    open_history();
+    for (uint32_t i = 0; i < 50; i++) {
+      add(TEMPERATURE, i * MINUTE * seconds[unit], 20);
+      TEST_ASSERT_EQUAL_UINT32((i + 1) / 16 * 16, count_saved(TEMPERATURE));
+    }
   }
 }
 
