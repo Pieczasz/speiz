@@ -1,15 +1,21 @@
 /* SPDX-License-Identifier: MIT */
+#include "flash_ram.h"
 #include "random.h"
 #include "speiz_crc32c.h"
 #include "speiz_rlgr.h"
 #include "unity.h"
 
-#include <stdbool.h>
 #include <string.h>
 
 #define MAX_NUMBERS 256u
+#define FIRST 8u /* a block starts with its header, so offset 0 is never read */
+#define SIZE (MAX_NUMBERS * SPEIZ_RLGR_MAX_BITS / 8 + 8)
 
-static uint8_t bytes[MAX_NUMBERS * SPEIZ_RLGR_MAX_BITS / 8 + 8];
+/* The writer writes to RAM and the reader reads from flash. Here both are the same memory. */
+static uint8_t memory[FIRST + SIZE];
+static uint8_t *const bytes = memory + FIRST;
+static speiz_flash_ram_t ram;
+static speiz_flash_t flash;
 static uint32_t numbers[MAX_NUMBERS];
 static speiz_rlgr_t rlgr;
 static speiz_bit_writer_t writer;
@@ -20,14 +26,20 @@ static void start(void) {
 }
 
 void setUp(void) {
+  speiz_flash_ram_init(&ram, &flash, memory, sizeof memory, 1, 1);
   memset(&rlgr, 0, sizeof rlgr);
   random_state = 1;
   start();
 }
 void tearDown(void) {}
 
+static speiz_bit_reader_t start_reading(void) {
+  return (speiz_bit_reader_t){
+      .flash = &flash, .first = FIRST, .size = SIZE, .direction = SPEIZ_FORWARDS};
+}
+
 static void check_reading_returns(const uint32_t *expected, uint32_t count) {
-  speiz_bit_reader_t reader = {.first = bytes, .size = sizeof bytes, .direction = SPEIZ_FORWARDS};
+  speiz_bit_reader_t reader = start_reading();
   speiz_rlgr_t reading;
   speiz_rlgr_get_levels(&reading, &reader);
   for (uint32_t i = 0; i < count; i++) {
@@ -98,7 +110,7 @@ static void test_longest_run_is_limited(void) {
   speiz_rlgr_finish(&rlgr, &writer);
   TEST_ASSERT_EQUAL_UINT8(120 - 6, rlgr.run_level);
 
-  speiz_bit_reader_t reader = {.first = bytes, .size = sizeof bytes, .direction = SPEIZ_FORWARDS};
+  speiz_bit_reader_t reader = start_reading();
   speiz_rlgr_t reading;
   speiz_rlgr_get_levels(&reading, &reader);
   for (uint32_t i = 0; i < zeros; i++) {

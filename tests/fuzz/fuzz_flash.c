@@ -32,18 +32,17 @@ static int prog_only_erased_bytes(void *ctx, uint32_t block, uint32_t off, const
 }
 
 static void decode(uint32_t block, const speiz_chunk_header_t *header) {
-  uint8_t payload[BLOCK_SIZE];
   speiz_decoder_t decoder;
   uint64_t time;
   int32_t value;
   uint32_t samples = 0;
+  int result;
 
-  assert(flash.read(flash.ctx, block, header->payload_off, payload, header->payload_size) == 0);
-  speiz_decoder_init(&decoder, header, payload);
-  while (speiz_decoder_next(&decoder, &time, &value) == 1) {
+  speiz_decoder_init(&decoder, &flash, block, header);
+  while ((result = speiz_decoder_next(&decoder, &time, &value)) == 1) {
     samples++;
   }
-  assert(samples <= header->samples);
+  assert(result == 0 && samples <= header->samples);
 }
 
 static speiz_chunk_header_t read_all(void) {

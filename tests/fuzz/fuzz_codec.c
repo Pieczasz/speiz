@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "flash_ram.h"
 #include "speiz_codec.h"
 
 #include <assert.h>
@@ -13,39 +14,36 @@ typedef struct sample {
   int32_t value;
 } sample_t;
 
+static uint8_t chip[SPEIZ_BLOCK_HEADER_SIZE + MAX_CAPACITY];
 static sample_t samples[SPEIZ_CHUNK_MAX_SAMPLES];
 
-/* On the heap and without spare bytes, so that the sanitizer notices every access outside. */
-static uint8_t *exact_copy(const uint8_t *data, size_t size) {
-  uint8_t *copy = malloc(size);
-  assert(copy != NULL);
-  memcpy(copy, data, size);
-  return copy;
-}
-
-static uint32_t decode(const speiz_chunk_header_t *chunk, const uint8_t *data, int *end) {
-  uint8_t *payload = exact_copy(data, chunk->payload_size);
+/* Puts the payload at the end of a block, so the flash returns an error if too much is read. */
+static uint32_t decode(speiz_chunk_header_t chunk, const uint8_t *payload) {
+  speiz_flash_ram_t ram;
+  speiz_flash_t flash;
   speiz_decoder_t decoder;
   uint64_t time;
   int32_t value;
   uint32_t count = 0;
+  int result;
 
-  speiz_decoder_init(&decoder, chunk, payload);
-  while ((*end = speiz_decoder_next(&decoder, &time, &value)) == 1) {
-    assert(count < chunk->samples);
+  speiz_flash_ram_init(&ram, &flash, chip, sizeof chip, 1, 1);
+  chunk.payload_off = (uint32_t)sizeof chip - chunk.payload_size;
+  memcpy(chip + chunk.payload_off, payload, chunk.payload_size);
+  speiz_decoder_init(&decoder, &flash, 0, &chunk);
+  while ((result = speiz_decoder_next(&decoder, &time, &value)) == 1) {
+    assert(count < chunk.samples);
     samples[count++] = (sample_t){time, value};
   }
-  assert(speiz_decoder_next(&decoder, &time, &value) == 0);
-  free(payload);
+  assert(result == 0 && speiz_decoder_next(&decoder, &time, &value) == 0);
   return count;
 }
 
 static void expect_same_after_encoding(const sample_t *expected, uint32_t count,
                                        uint16_t capacity) {
-  uint8_t *payload = malloc(capacity);
+  uint8_t *payload = malloc(capacity); /* so that the sanitizer notices every byte outside */
   speiz_encoder_t encoder;
   uint32_t added = 0;
-  int end;
 
   assert(payload != NULL);
   speiz_encoder_init(&encoder, payload, capacity);
@@ -59,8 +57,7 @@ static void expect_same_after_encoding(const sample_t *expected, uint32_t count,
   const speiz_chunk_header_t chunk = {
       .first_time = encoder.first_time, .samples = encoder.samples, .payload_size = size};
   assert(size > 0 && size <= capacity && encoder.samples == added);
-  assert(decode(&chunk, payload, &end) == added);
-  assert(end == 0);
+  assert(decode(chunk, payload) == added);
   for (uint32_t i = 0; i < added; i++) {
     assert(samples[i].time == expected[i].time && samples[i].value == expected[i].value);
   }
@@ -72,8 +69,7 @@ static void fuzz_payload(const uint8_t *data, size_t size, uint8_t samples_minus
                                       .samples = (uint16_t)(samples_minus_1 + 1),
                                       .payload_size = (uint16_t)size};
   sample_t decoded[SPEIZ_CHUNK_MAX_SAMPLES];
-  int end;
-  uint32_t count = decode(&chunk, data, &end);
+  uint32_t count = decode(chunk, data);
 
   memcpy(decoded, samples, sizeof decoded);
   if (count > 0) {

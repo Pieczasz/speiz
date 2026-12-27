@@ -105,17 +105,23 @@ uint16_t speiz_encoder_finish(speiz_encoder_t *encoder) {
   return (uint16_t)(values_size + times_size);
 }
 
-void speiz_decoder_init(speiz_decoder_t *decoder, const speiz_chunk_header_t *chunk,
-                        const uint8_t *payload) {
-  uint16_t size = chunk->payload_size;
+void speiz_decoder_init(speiz_decoder_t *decoder, const speiz_flash_t *flash, uint32_t block,
+                        const speiz_chunk_header_t *chunk) {
+  speiz_bit_reader_t *values = &decoder->value_bits;
+  speiz_bit_reader_t *times = &decoder->time_bits;
 
   memset(decoder, 0, sizeof *decoder);
-  decoder->value_bits =
-      (speiz_bit_reader_t){.first = payload, .size = size, .direction = SPEIZ_FORWARDS};
-  decoder->time_bits =
-      (speiz_bit_reader_t){.first = payload + size - 1, .size = size, .direction = SPEIZ_BACKWARDS};
-  decoder->time = chunk->first_time;
   decoder->samples_left = chunk->samples;
+  decoder->time = chunk->first_time;
+
+  values->flash = flash;
+  values->block = block;
+  values->first = chunk->payload_off;
+  values->size = chunk->payload_size;
+  values->direction = SPEIZ_FORWARDS;
+  *times = *values;
+  times->first = chunk->payload_off + chunk->payload_size - 1; /* the last byte */
+  times->direction = SPEIZ_BACKWARDS;
 }
 
 static uint32_t next_step(speiz_decoder_t *decoder) {
@@ -141,9 +147,12 @@ int speiz_decoder_next(speiz_decoder_t *decoder, uint64_t *time, int32_t *value)
     decoder->step = next_step(decoder);
     decoder->time += decoder->step;
   }
+  if (decoder->value_bits.has_failed || decoder->time_bits.has_failed) {
+    return -1;
+  }
   if (read_too_much(decoder)) {
     decoder->samples_left = 0;
-    return -1;
+    return 0;
   }
   decoder->samples_left--;
   *time = decoder->time;

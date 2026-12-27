@@ -35,10 +35,10 @@ above it.
              |                                     ^
  +-----------v-----------+             +-----------|-----------+
  | speiz_codec, encoder  |             | speiz_codec, decoder  |
- | speiz_rlgr            |             | speiz_rlgr            |    compression,
- | speiz_bits            |             | speiz_bits            |    only in RAM
+ | speiz_rlgr            |             | speiz_rlgr            |    compression
+ | speiz_bits            |             | speiz_bits            |
  +-----------|-----------+             +-----------^-----------+
-             | payload                             | payload
+             | payload                             | where the payload is
  +-----------v-----------+             +-----------|-----------+
  | speiz_log             |             | speiz_reader          |
  | where to write        |             | which chunk is next   |
@@ -57,6 +57,8 @@ above it.
 
 - For the storage a payload is just bytes. Compression only knows the header of a chunk, because
   the number of samples and the first time are in it.
+- The decoder reads the payload straight from flash, 8 bytes at a time. So nobody needs a buffer for
+  it.
 - `speiz_log` and `speiz_reader` do not know each other either. The reader never writes, so it can
   also read a copy of the flash on a PC.
 - The public API will connect them. Until then, `test_samples_survive_on_flash` in
@@ -100,8 +102,8 @@ the functions are used. Files without a folder are in `src/`.
 
 **Compression**
 
-8. `speiz_bits` writes and reads single bits. It can also go backwards, because the times grow from
-   the end of the buffer.
+8. `speiz_bits` writes single bits to RAM, and reads them from flash. It can also go backwards,
+   because the times grow from the end of the buffer.
 9. `speiz_rlgr` writes small numbers in few bits, see [from samples to bits](#from-samples-to-bits).
 10. `speiz_codec` turns samples into small numbers, and those into a payload.
 

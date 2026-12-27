@@ -3,8 +3,8 @@
 speiz is made to use little flash, RAM and code. Speed comes after that, so these ideas can wait
 until after 1.0. Until then, code that is easy to read wins.
 
-The numbers are instructions on a simulated Cortex-M0, measured in December 2026. They are not real
-speeds. Measure again on a real board before choosing.
+The numbers are instructions on a simulated Cortex-M0, measured in December 2026, when the decoder
+still read from RAM. They are not real speeds. Measure again on a real board before choosing.
 
 ## Handle up to 8 bits at a time
 

@@ -10,19 +10,24 @@
 
 #define CAPACITY 600u
 #define GUARD 0xA5u
+#define PAYLOAD_OFF 33u /* behind the header of the block, and at an odd address */
 
 typedef struct {
   uint64_t time;
   int32_t value;
 } sample_t;
 
-static uint8_t memory[CAPACITY + 2];
-static uint8_t *const payload = memory + 1;
+/* The encoder writes to RAM and the decoder reads from flash. Here both are the same memory. */
+static uint8_t memory[640];
+static uint8_t *const payload = memory + PAYLOAD_OFF;
+static speiz_flash_ram_t ram;
+static speiz_flash_t flash;
 static speiz_encoder_t encoder;
 static speiz_decoder_t decoder;
 static sample_t samples[SPEIZ_CHUNK_MAX_SAMPLES + 1];
 
 void setUp(void) {
+  speiz_flash_ram_init(&ram, &flash, memory, sizeof memory, 1, 1);
   memset(memory, GUARD, sizeof memory);
   random_state = 1;
   speiz_encoder_init(&encoder, payload, CAPACITY);
@@ -32,22 +37,28 @@ void tearDown(void) {}
 static bool add(sample_t sample) { return speiz_encoder_add(&encoder, sample.time, sample.value); }
 
 static void start_reading(uint16_t size, uint16_t count) {
-  const speiz_chunk_header_t chunk = {
-      .first_time = encoder.first_time, .samples = count, .payload_size = size};
-  speiz_decoder_init(&decoder, &chunk, payload);
+  const speiz_chunk_header_t chunk = {.first_time = encoder.first_time,
+                                      .samples = count,
+                                      .payload_size = size,
+                                      .payload_off = PAYLOAD_OFF};
+  speiz_decoder_init(&decoder, &flash, 0, &chunk);
 }
 
-static void check_reading_returns(const sample_t *expected, uint32_t count, uint16_t size) {
+static void expect_samples(const sample_t *expected, uint32_t count) {
   uint64_t time;
   int32_t value;
-  TEST_ASSERT_EQUAL_UINT16(count, encoder.samples);
-  start_reading(size, encoder.samples);
   for (uint32_t i = 0; i < count; i++) {
     TEST_ASSERT_EQUAL_INT(1, speiz_decoder_next(&decoder, &time, &value));
     TEST_ASSERT_EQUAL_HEX64(expected[i].time, time);
     TEST_ASSERT_EQUAL_INT32(expected[i].value, value);
   }
   TEST_ASSERT_EQUAL_INT(0, speiz_decoder_next(&decoder, &time, &value));
+}
+
+static void check_reading_returns(const sample_t *expected, uint32_t count, uint16_t size) {
+  TEST_ASSERT_EQUAL_UINT16(count, encoder.samples);
+  start_reading(size, encoder.samples);
+  expect_samples(expected, count);
 }
 
 static uint16_t write_and_check(const sample_t *list, uint32_t count) {
@@ -165,7 +176,7 @@ static void fill_and_check(uint16_t capacity, uint32_t zeros_in_16) {
   TEST_ASSERT_GREATER_THAN_UINT32(1, count);
   uint16_t size = speiz_encoder_finish(&encoder);
   TEST_ASSERT_LESS_OR_EQUAL_UINT16(capacity, size);
-  TEST_ASSERT_EQUAL_HEX8(GUARD, memory[0]);
+  TEST_ASSERT_EQUAL_HEX8(GUARD, memory[PAYLOAD_OFF - 1]);
   TEST_ASSERT_EQUAL_HEX8(GUARD, payload[capacity]);
   check_reading_returns(samples, count, size);
 }
@@ -234,66 +245,89 @@ static void test_random_series_survive(void) {
   }
 }
 
-static void test_payload_with_missing_data_is_noticed(void) {
+static void test_payload_with_too_few_samples_ends_early(void) {
   uint64_t time = 0;
   int32_t value;
+  uint32_t count = 0;
   for (uint32_t i = 0; i < 20; i++) {
     TEST_ASSERT_TRUE(add((sample_t){time, (int32_t)next_random()}));
     time += next_random();
   }
-  uint32_t count = 0;
-  int result;
   start_reading(speiz_encoder_finish(&encoder), SPEIZ_CHUNK_MAX_SAMPLES);
-  while ((result = speiz_decoder_next(&decoder, &time, &value)) == 1) {
+  while (speiz_decoder_next(&decoder, &time, &value) == 1) {
     count++;
   }
-  TEST_ASSERT_EQUAL_INT(-1, result);
-  TEST_ASSERT_LESS_OR_EQUAL_UINT32(21, count);
+  TEST_ASSERT_UINT32_WITHIN(1, 20, count);
   TEST_ASSERT_EQUAL_INT(0, speiz_decoder_next(&decoder, &time, &value));
 }
 
-static void test_payload_that_is_too_short_is_noticed(void) {
+static void test_payload_that_is_too_short_has_no_sample(void) {
   uint64_t time;
   int32_t value;
   TEST_ASSERT_TRUE(add((sample_t){0, INT32_MIN}));
   uint16_t size = speiz_encoder_finish(&encoder);
   while (--size > 0) {
     start_reading(size, 1);
-    TEST_ASSERT_EQUAL_INT(-1, speiz_decoder_next(&decoder, &time, &value));
     TEST_ASSERT_EQUAL_INT(0, speiz_decoder_next(&decoder, &time, &value));
+  }
+}
+
+static void test_every_read_error_is_reported(void) {
+  uint64_t time;
+  int32_t value;
+  fill_with_temperatures(1000, 200);
+  uint16_t size = write_and_check(samples, 200);
+
+  for (uint32_t reads = 0;; reads++) {
+    uint32_t count = 0;
+    int result;
+    start_reading(size, 200);
+    speiz_flash_ram_fail_read_after(&ram, reads);
+    while ((result = speiz_decoder_next(&decoder, &time, &value)) == 1) {
+      TEST_ASSERT_EQUAL_HEX64(samples[count].time, time);
+      TEST_ASSERT_EQUAL_INT32(samples[count].value, value);
+      count++;
+    }
+    if (ram.read_error_armed) {
+      TEST_ASSERT_EQUAL_INT(0, result);
+      TEST_ASSERT_EQUAL_UINT32(200, count);
+      TEST_ASSERT_LESS_OR_EQUAL_UINT32(size / 8 + 3, reads); /* 8 bytes at once, in two lists */
+      return;
+    }
+    TEST_ASSERT_EQUAL_INT(-1, result);
   }
 }
 
 static void test_random_bytes_never_break_the_reader(void) {
   for (uint32_t round = 0; round < 1000; round++) {
-    const speiz_chunk_header_t chunk = {.first_time = UINT64_MAX,
-                                        .samples =
-                                            (uint16_t)(1 + next_random() % SPEIZ_CHUNK_MAX_SAMPLES),
-                                        .payload_size = (uint16_t)(1 + next_random() % 64)};
-    /* The payload ends where the memory ends, so ASan notices a read past it. */
-    uint8_t *start = memory + sizeof memory - chunk.payload_size;
+    speiz_chunk_header_t chunk = {.first_time = UINT64_MAX};
     uint64_t time;
     int32_t value;
-    for (uint32_t i = 0; i < chunk.payload_size; i++) {
-      start[i] = (uint8_t)next_random();
-    }
-    speiz_decoder_init(&decoder, &chunk, start);
     uint32_t count = 0;
-    while (speiz_decoder_next(&decoder, &time, &value) == 1) {
+    int result;
+
+    chunk.samples = (uint16_t)(1 + next_random() % SPEIZ_CHUNK_MAX_SAMPLES);
+    chunk.payload_size = (uint16_t)(1 + next_random() % 64);
+    /* It ends where the block ends, so the fake flash returns an error if too much is read. */
+    chunk.payload_off = (uint32_t)sizeof memory - chunk.payload_size;
+    for (uint32_t i = chunk.payload_off; i < sizeof memory; i++) {
+      memory[i] = (uint8_t)next_random();
+    }
+    speiz_decoder_init(&decoder, &flash, 0, &chunk);
+    while ((result = speiz_decoder_next(&decoder, &time, &value)) == 1) {
       count++;
     }
+    TEST_ASSERT_EQUAL_INT(0, result);
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(chunk.samples, count);
   }
 }
 
 static void test_samples_survive_on_flash(void) {
-  static uint8_t flash_memory[2 * 512];
-  speiz_flash_ram_t ram;
-  speiz_flash_t flash;
+  static uint8_t chip[2 * 512];
   speiz_log_t log;
   speiz_reader_t reader;
 
-  speiz_flash_ram_init(&ram, &flash, flash_memory, 512, 2, 4);
+  speiz_flash_ram_init(&ram, &flash, chip, 512, 2, 4);
   TEST_ASSERT_EQUAL_INT(0, speiz_log_open(&log, &flash));
   speiz_encoder_init(&encoder, payload, 64);
   fill_with_temperatures(1000, 16);
@@ -307,11 +341,8 @@ static void test_samples_survive_on_flash(void) {
 
   speiz_reader_init(&reader, &flash);
   TEST_ASSERT_EQUAL_INT(1, speiz_reader_next(&reader));
-  flash.read(flash.ctx, reader.place.block, reader.chunk.payload_off, payload,
-             reader.chunk.payload_size);
-  encoder.first_time = reader.chunk.first_time;
-  encoder.samples = reader.chunk.samples;
-  check_reading_returns(samples, 16, reader.chunk.payload_size);
+  speiz_decoder_init(&decoder, &flash, reader.place.block, &reader.chunk);
+  expect_samples(samples, 16);
 }
 
 int main(void) {
@@ -327,8 +358,9 @@ int main(void) {
   RUN_TEST(test_room_for_the_largest_sample_is_calculated_exactly);
   RUN_TEST(test_smallest_buffer_takes_two_samples_of_any_size);
   RUN_TEST(test_random_series_survive);
-  RUN_TEST(test_payload_with_missing_data_is_noticed);
-  RUN_TEST(test_payload_that_is_too_short_is_noticed);
+  RUN_TEST(test_payload_with_too_few_samples_ends_early);
+  RUN_TEST(test_payload_that_is_too_short_has_no_sample);
+  RUN_TEST(test_every_read_error_is_reported);
   RUN_TEST(test_random_bytes_never_break_the_reader);
   RUN_TEST(test_samples_survive_on_flash);
   return UNITY_END();

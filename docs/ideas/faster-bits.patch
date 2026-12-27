@@ -1,8 +1,8 @@
 diff --git a/src/speiz_bits.c b/src/speiz_bits.c
-index 172d0ea..c6579b7 100644
+index ad4789d..cf153b6 100644
 --- a/src/speiz_bits.c
 +++ b/src/speiz_bits.c
-@@ -1,32 +1,53 @@
+@@ -1,22 +1,25 @@
  /* SPDX-License-Identifier: MIT */
  #include "speiz_bits.h"
  
@@ -30,13 +30,18 @@ index 172d0ea..c6579b7 100644
    }
  }
  
-+static uint32_t current_byte(const speiz_bit_reader_t *reader) {
-+  int32_t index = reader->bits_used / 8;
-+  return index < reader->size ? reader->first[reader->direction * index] : 0;
-+}
-+
+-static uint8_t get_byte(speiz_bit_reader_t *reader, int32_t index) {
++static uint32_t get_byte(speiz_bit_reader_t *reader, int32_t index) {
+   const speiz_flash_t *flash = reader->flash;
+   uint32_t off = reader->first + (uint32_t)(reader->direction * index);
+   uint32_t place = off % sizeof reader->part;
+@@ -34,14 +37,32 @@ static uint8_t get_byte(speiz_bit_reader_t *reader, int32_t index) {
+   return reader->part[place];
+ }
+ 
 +static uint32_t next_bit(speiz_bit_reader_t *reader) {
-+  uint32_t bit = (current_byte(reader) >> (7 - reader->bits_used % 8u)) & 1u;
++  uint32_t byte = get_byte(reader, reader->bits_used / 8);
++  uint32_t bit = (byte >> (7 - reader->bits_used % 8u)) & 1u;
 +  reader->bits_used++;
 +  return bit;
 +}
@@ -53,17 +58,14 @@ index 172d0ea..c6579b7 100644
    uint32_t value = 0;
  
 -  for (; count > 0; count--) {
--    value <<= 1;
--    int32_t index = reader->bits_used / 8;
--    if (index < reader->size) {
--      uint32_t byte = reader->first[reader->direction * index];
--      value |= (byte >> (7 - reader->bits_used % 8u)) & 1u;
--    }
--    reader->bits_used++;
 +  while (count > 0) {
 +    uint32_t unread_bits = 8 - reader->bits_used % 8u;
 +    uint32_t part = smaller(count, unread_bits);
-+    uint32_t bits = (current_byte(reader) >> (unread_bits - part)) & ((1u << part) - 1);
+     uint32_t byte = get_byte(reader, reader->bits_used / 8);
+-    uint32_t bit = (byte >> (7 - reader->bits_used % 8u)) & 1u;
+-    value = (value << 1) | bit;
+-    reader->bits_used++;
++    uint32_t bits = (byte >> (unread_bits - part)) & ((1u << part) - 1);
 +    value = (value << part) | bits;
 +    count -= part;
 +    reader->bits_used = (uint16_t)(reader->bits_used + part);
@@ -71,10 +73,10 @@ index 172d0ea..c6579b7 100644
    return value;
  }
 diff --git a/src/speiz_bits.h b/src/speiz_bits.h
-index 8459db2..f20349c 100644
+index 70c8a21..67a42e6 100644
 --- a/src/speiz_bits.h
 +++ b/src/speiz_bits.h
-@@ -26,4 +26,7 @@ void speiz_put_bits(speiz_bit_writer_t *writer, uint32_t value, uint32_t count);
+@@ -34,4 +34,7 @@ void speiz_put_bits(speiz_bit_writer_t *writer, uint32_t value, uint32_t count);
  /* Bits after the end read as 0 and still count as used. */
  uint32_t speiz_get_bits(speiz_bit_reader_t *reader, uint32_t count);
  
@@ -83,7 +85,7 @@ index 8459db2..f20349c 100644
 +
  #endif
 diff --git a/src/speiz_rlgr.c b/src/speiz_rlgr.c
-index 4434969..d798021 100644
+index 77c037c..2e1efef 100644
 --- a/src/speiz_rlgr.c
 +++ b/src/speiz_rlgr.c
 @@ -64,12 +64,9 @@ static void put_number(speiz_rlgr_t *rlgr, speiz_bit_writer_t *writer, uint32_t
@@ -101,15 +103,16 @@ index 4434969..d798021 100644
      number = (ones << low_bits) | speiz_get_bits(reader, low_bits);
    } else {
 diff --git a/tests/test_bits.c b/tests/test_bits.c
-index 189775d..5c386ba 100644
+index f1681e1..37b6616 100644
 --- a/tests/test_bits.c
 +++ b/tests/test_bits.c
-@@ -60,6 +60,17 @@ static void test_bits_after_the_end_are_zero_but_count_as_used(void) {
-   TEST_ASSERT_EQUAL_UINT16(12, reader.bits_used);
+@@ -80,6 +80,18 @@ static void test_8_bytes_are_read_at_once_and_errors_are_remembered(void) {
+   TEST_ASSERT_TRUE(reader.has_failed);
  }
  
 +static void test_counting_ones_stops_after_a_zero_or_at_the_maximum(void) {
-+  speiz_bit_reader_t reader = {.first = bytes, .size = 2, .direction = SPEIZ_FORWARDS};
++  speiz_bit_reader_t reader = {
++      .flash = &flash, .first = FIRST, .size = 2, .direction = SPEIZ_FORWARDS};
 +  bytes[0] = 0xEF;
 +  TEST_ASSERT_EQUAL_UINT32(3, speiz_get_ones(&reader, 16));
 +  TEST_ASSERT_EQUAL_UINT16(4, reader.bits_used);
@@ -122,10 +125,10 @@ index 189775d..5c386ba 100644
  int main(void) {
    UNITY_BEGIN();
    RUN_TEST(test_bits_fill_bytes_from_the_highest_bit);
-@@ -67,5 +78,6 @@ int main(void) {
-   RUN_TEST(test_only_the_lowest_bits_are_written);
+@@ -88,5 +100,6 @@ int main(void) {
    RUN_TEST(test_reading_returns_what_was_written);
    RUN_TEST(test_bits_after_the_end_are_zero_but_count_as_used);
+   RUN_TEST(test_8_bytes_are_read_at_once_and_errors_are_remembered);
 +  RUN_TEST(test_counting_ones_stops_after_a_zero_or_at_the_maximum);
    return UNITY_END();
  }

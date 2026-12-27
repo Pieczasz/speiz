@@ -39,10 +39,11 @@ bool speiz_encoder_add(speiz_encoder_t *encoder, uint64_t time, int32_t value);
 /* Returns the payload size. The next sample starts a new payload in the same buffer. */
 uint16_t speiz_encoder_finish(speiz_encoder_t *encoder);
 
-void speiz_decoder_init(speiz_decoder_t *decoder, const speiz_chunk_header_t *chunk,
-                        const uint8_t *payload);
+/* The payload stays on flash. If it cannot be read, speiz_decoder_next says so. */
+void speiz_decoder_init(speiz_decoder_t *decoder, const speiz_flash_t *flash, uint32_t block,
+                        const speiz_chunk_header_t *chunk);
 
-/* Returns 1, 0 at the end, or -1 if the payload ends too early. */
+/* Returns 1, 0 at the end or if the payload ends too early, or -1 if the flash cannot be read. */
 int speiz_decoder_next(speiz_decoder_t *decoder, uint64_t *time, int32_t *value);
 
 #endif
