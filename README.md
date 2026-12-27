@@ -41,6 +41,7 @@ Good to know before you plan around it:
 make test           # build and run every tests/test_*.c with ASan and UBSan
 make                # build build/libspeiz.a
 make test-m0        # run the same tests on a simulated Cortex-M0 board (needs QEMU)
+make test-system    # pull the plug of a simulated device, let one work for ten years (needs QEMU)
 make test-cpp       # check that a C++ program can use the library
 make test-rust      # check that a Rust program can use the library
 make coverage       # fail below 100% line, branch and MC/DC coverage (needs GCC 14 or newer)
@@ -49,24 +50,25 @@ make size           # cross-compile for Cortex-M0+ and check the 8 KB flash budg
 make check-symbols  # fail if the library references malloc, printf and friends
 make format         # clang-format the sources
 make lint           # look for mistakes with clang-tidy
-make ci             # the quick checks, GitHub also runs test-m0, coverage, fuzz and CMake
+make ci             # the quick checks, GitHub also runs the slower ones
 make help
 ```
 
 Needs `gcc` or `clang`, GNU `make`, `clang-format` and `clang-tidy`. `make test-cpp` needs a C++
 compiler (`gcc-c++` on Fedora, `g++` on Debian and Ubuntu), `make test-rust` needs `rustc`.
-`make size` and `make test-m0` need the Arm toolchain, and `make test-m0` also needs QEMU:
+`make size`, `make test-m0` and `make test-system` need the Arm toolchain, and the last two also
+need QEMU:
 
 ```sh
 # Fedora
 sudo dnf install libasan libubsan clang-tools-extra                 # test, format, lint
-sudo dnf install arm-none-eabi-gcc-cs arm-none-eabi-newlib          # size, test-m0
-sudo dnf install qemu-system-arm-core                               # test-m0
+sudo dnf install arm-none-eabi-gcc-cs arm-none-eabi-newlib          # size, test-m0, test-system
+sudo dnf install qemu-system-arm-core                               # test-m0, test-system
 sudo dnf install clang compiler-rt                                  # fuzz
 
 # Debian, Ubuntu
-sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi          # size, test-m0
-sudo apt install qemu-system-arm                                    # test-m0
+sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi          # size, test-m0, test-system
+sudo apt install qemu-system-arm                                    # test-m0, test-system
 ```
 
 ## Layout
@@ -78,6 +80,7 @@ sudo apt install qemu-system-arm                                    # test-m0
 | `port/` | A fake flash in RAM, and start-up code for the simulated board. Only used by the tests |
 | `tests/test_*.c` | One Unity test program per file; `make test` finds them by name |
 | `tests/cpp/`, `tests/rust/` | One small program each that uses speiz from C++ and from Rust |
+| `tests/system/` | A whole simulated device whose plug is pulled, and one that works for ten years |
 | `tests/fuzz/` | Programs that let libFuzzer look for inputs that break speiz |
 | `tests/unity/` | A copy of Unity 2.7.0, the test framework (MIT) |
 | `tools/` | Scripts for development |

@@ -35,12 +35,13 @@ ARMFLAGS := -mcpu=cortex-m0plus -mthumb -Os -ffunction-sections -fdata-sections
 LIB_SRC  := $(wildcard src/*.c src/*/*.c)
 PORT_SRC := $(wildcard port/*.c)
 TEST_SRC := $(wildcard tests/test_*.c)
-FMT_SRC  := $(wildcard include/*.h src/*.[ch] src/*/*.[ch] port/*.[ch] port/*/*.[ch] tests/*.[ch] tests/fuzz/*.c tests/cpp/*.cpp)
+FMT_SRC  := $(wildcard include/*.h src/*.[ch] src/*/*.[ch] port/*.[ch] port/*/*.[ch] tests/*.[ch] tests/system/*.[ch] tests/fuzz/*.c tests/cpp/*.cpp)
 
 L := $(BUILD)/lib
 T := $(BUILD)/test
 A := $(BUILD)/m0
 Q := $(BUILD)/qemu
+S := $(BUILD)/system
 F := $(BUILD)/fuzz
 
 L_OBJ := $(LIB_SRC:%.c=$(L)/%.o)
@@ -50,7 +51,7 @@ T_BIN := $(TEST_SRC:tests/%.c=$(T)/%)
 Q_RUN := $(TEST_SRC:tests/%.c=$(Q)/%.run)
 F_RUN := $(patsubst tests/fuzz/%.c,$(F)/%.run,$(wildcard tests/fuzz/fuzz_*.c))
 
-.PHONY: all lib test test-cpp test-rust test-m0 $(Q_RUN) fuzz $(F_RUN) coverage size check-symbols format format-check lint ci clean help
+.PHONY: all lib test test-cpp test-rust test-m0 $(Q_RUN) test-system fuzz $(F_RUN) coverage size check-symbols format format-check lint ci clean help
 .DEFAULT_GOAL := all
 # Keep object files between runs instead of deleting them as intermediates.
 .SECONDARY:
@@ -119,16 +120,33 @@ coverage: ## Fail unless the tests reach 100% line, branch and MC/DC coverage of
 # ---------------------------------------------------------------- tests on a simulated Cortex-M0
 test-m0: $(Q_RUN) ## Run the tests on a simulated Cortex-M0 board (QEMU, 256 KB flash, 16 KB RAM)
 
-$(Q_RUN): $(Q)/%.run: $(Q)/%.elf
-	@timeout 60 $(QEMU) -M microbit -nographic -monitor none -serial none \
-	  -semihosting-config enable=on,target=native -kernel $< </dev/null
+QEMU_M0 := $(QEMU) -M microbit -nographic -monitor none -serial none \
+           -semihosting-config enable=on,target=native -kernel
 
-$(Q)/%.elf: tests/%.c tests/unity/unity.c $(LIB_SRC) $(PORT_SRC) port/qemu/startup.c port/qemu/microbit.ld \
-            $(wildcard include/*.h src/*.h port/*.h tests/*.h)
+$(Q_RUN): $(Q)/%.run: $(Q)/%.elf
+	@timeout 60 $(QEMU_M0) $< </dev/null
+
+M0_BUILD = $(ARM_CC) $(STD) $(TESTWARN) -mcpu=cortex-m0 -mthumb -Os -ffunction-sections -fdata-sections \
+  -DUNITY_SUPPORT_64 -Iinclude -Isrc -Iport -Itests/unity --specs=nano.specs --specs=rdimon.specs \
+  -nostartfiles -Wl,--gc-sections -T port/qemu/microbit.ld $(filter %.c,$^) -o $@
+M0_FILES := $(LIB_SRC) port/qemu/startup.c port/qemu/microbit.ld $(wildcard include/*.h src/*.h port/*.h)
+
+$(Q)/%.elf: tests/%.c tests/unity/unity.c $(PORT_SRC) $(wildcard tests/*.h) $(M0_FILES)
 	@mkdir -p $(@D)
-	$(ARM_CC) $(STD) $(TESTWARN) -mcpu=cortex-m0 -mthumb -Os -ffunction-sections -fdata-sections \
-	  -DUNITY_SUPPORT_64 -Iinclude -Isrc -Iport -Itests/unity --specs=nano.specs --specs=rdimon.specs \
-	  -nostartfiles -Wl,--gc-sections -T port/qemu/microbit.ld $(filter %.c,$^) -o $@
+	$(M0_BUILD)
+
+# ---------------------------------------------------------------- whole devices
+test-system: $(S)/device.elf $(S)/pull_the_plug $(S)/ten_years ## Pull the plug of a simulated device 50 times, and let one work for ten years
+	@timeout 60 $(S)/ten_years
+	@cd $(S) && timeout 120 ./pull_the_plug $(QEMU_M0) device.elf </dev/null
+
+$(S)/device.elf: tests/system/device.c tests/system/sensors.h $(M0_FILES)
+	@mkdir -p $(@D)
+	$(M0_BUILD)
+
+$(S)/%: tests/system/%.c tests/system/sensors.h $(PORT_SRC) $(wildcard port/*.h) $(BUILD)/libspeiz.a
+	@mkdir -p $(@D)
+	$(CC) $(STD) $(TESTWARN) -O2 -Iinclude -Isrc -Iport $(filter %.c %.a,$^) -o $@
 
 # ---------------------------------------------------------------- fuzzing (needs clang)
 # Interesting inputs are kept in build/fuzz, so the next run continues from there.
@@ -179,7 +197,7 @@ format-check: ## Fail if a source file is not formatted
 lint: ## Look for mistakes with clang-tidy
 	$(CLANG_TIDY) --quiet $(LIB_SRC) $(PORT_SRC) -- $(STD) -Iinclude -Isrc -Iport
 
-ci: format-check lint test test-cpp test-rust check-symbols size ## The quick checks. GitHub also runs test-m0, coverage, fuzz and CMake
+ci: format-check lint test test-cpp test-rust check-symbols size ## The quick checks. GitHub also runs test-m0, test-system, coverage, fuzz and CMake
 
 clean: ## Remove the build directory
 	rm -rf $(BUILD)

@@ -65,6 +65,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-system-arm
       - name: Run the tests
         run: make -k test-m0
+      - name: Pull the plug of a simulated device, and let one work for ten years
+        run: make test-system
 
   coverage:
     name: Full MC/DC coverage

@@ -132,8 +132,12 @@ the functions are used. Files without a folder are in `src/`.
     power while speiz writes, restart". After every step it compares what `speiz_read` returns with
     a list of all samples. `tests/test_stories.c` plays 300 stories, and `tests/fuzz/fuzz_speiz.c`
     as many as it can in a minute.
-15. The other programs in `tests/fuzz/` try unusual inputs for single parts, and flash with random
-    bytes on it. `port/qemu/` starts the tests on a simulated board.
+15. `tests/system/device.c` is the program of a whole device. Its flash chip is a file on the PC.
+    `pull_the_plug.c` starts it in a simulator, kills it, and checks every sample on its flash, 50
+    times. `ten_years.c` checks that all samples of ten years are uploaded once, and how often the
+    blocks are erased for that.
+16. The other programs in `tests/fuzz/` try unusual inputs for single parts, and flash with random
+    bytes on it. `port/qemu/` starts programs on a simulated board.
 
 Not sure why a line is there? Remove it and run `make test`. The name of the test that fails usually
 tells you.
