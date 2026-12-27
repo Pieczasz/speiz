@@ -503,6 +503,80 @@ static void test_newest_block_stays_if_opening_has_missed_it(void) {
   }
 }
 
+/* Returns false if the log knows everything before the chip stops answering. */
+static bool stop_answering_while_opening(uint32_t filled, uint32_t reads, uint32_t failed_saves) {
+  setUp();
+  open_log();
+  save_range(1, filled);
+  uint32_t newest_seq = log_.newest_seq;
+  uint32_t write_off = log_.write_off;
+
+  speiz_flash_ram_go_silent_after(&ram, reads);
+  if (speiz_log_open(&log_, &flash) == 0 && log_.newest_seq != 0) {
+    TEST_ASSERT_EQUAL_UINT32(newest_seq, log_.newest_seq);
+    TEST_ASSERT_EQUAL_UINT32(write_off, log_.write_off);
+    return false;
+  }
+  for (uint32_t i = 0; i < failed_saves; i++) {
+    TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_FLASH, append(filled + 1));
+  }
+  ram.silence_armed = false;
+  save_behind(filled);
+  TEST_ASSERT_EQUAL_UINT32(2, after.boot[after.chunks - 1]);
+  return true;
+}
+
+/* Everything looks erased then, and there is no error. So the log must notice it, or look empty. */
+static void test_chip_that_stops_answering_while_opening_loses_nothing(void) {
+  for (uint32_t filled = 1; filled <= 30; filled++) {
+    for (uint32_t failed_saves = 0; failed_saves <= 2; failed_saves++) {
+      uint32_t reads = 0;
+      while (stop_answering_while_opening(filled, reads, failed_saves)) {
+        reads++;
+      }
+    }
+  }
+}
+
+static void test_nothing_is_erased_while_the_chip_does_not_answer(void) {
+  for (uint32_t filled = 1; filled <= 30; filled++) {
+    setUp();
+    ram.hears_in_silence = true;
+    open_log();
+    save_range(1, filled);
+    uint32_t erase_calls = ram.erase_calls;
+
+    speiz_flash_ram_go_silent_after(&ram, 0);
+    TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_FLASH, append(filled + 1));
+    TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_FLASH, append(filled + 1));
+    TEST_ASSERT_EQUAL_UINT32(erase_calls, ram.erase_calls);
+    ram.silence_armed = false;
+    save_behind(filled);
+  }
+}
+
+static void test_block_that_cannot_be_read_is_not_erased(void) {
+  open_log();
+  save_range(1, 20);
+  uint32_t erase_calls = ram.erase_calls;
+  log_.write_off = BLOCK_SIZE;
+  speiz_flash_ram_fail_read_after(&ram, 0);
+  TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_FLASH, append(21));
+  TEST_ASSERT_EQUAL_UINT32(erase_calls, ram.erase_calls);
+  save_behind(20);
+}
+
+static void test_damaged_header_of_the_newest_block_does_not_stop_saving(void) {
+  for (uint32_t filled = 10; filled <= 40; filled += 10) {
+    setUp();
+    open_log();
+    save_range(1, filled);
+    memory[log_.newest_block * BLOCK_SIZE] ^= 1;
+    save_range(filled + 1, filled + 20);
+    TEST_ASSERT_EQUAL_UINT32(filled + 20, newest_chunk());
+  }
+}
+
 static void test_start_of_reading_reports_every_read_error(void) {
   speiz_reader_t reader;
   open_log();
@@ -564,19 +638,23 @@ static int damage_one_read(void *ctx, uint32_t block, uint32_t off, void *buf, u
 /* A block can be missed because of that, so speiz_log_open looks again. */
 static void test_damaged_byte_while_opening_costs_no_history(void) {
   for (uint32_t filled = 1; filled <= 30; filled++) {
+    uint32_t errors = 0;
     reads_until_damage = 0;
     for (uint32_t reads = 1; reads_until_damage == 0; reads++) {
       setUp();
       open_log();
       save_range(1, filled);
+      bool is_only_block = ram.erase_calls == 1;
 
       reads_until_damage = reads;
       ram_read = flash.read;
       flash.read = damage_one_read;
-      open_log();
+      errors += speiz_log_open(&log_, &flash) != 0;
       flash.read = ram_read;
       save_behind(filled);
       TEST_ASSERT_EQUAL_UINT32(2, after.boot[after.chunks - 1]);
+      /* The last read looks for any block, so a damaged byte only matters if there is just one. */
+      TEST_ASSERT_LESS_OR_EQUAL_UINT32(is_only_block, errors);
     }
   }
 }
@@ -918,11 +996,11 @@ static void test_block_that_cannot_be_erased_keeps_its_chunks(void) {
   save_in_new_block(3);
   save_in_new_block(4);
   save_in_new_block(5);
-  speiz_flash_ram_break_blocks(&ram, 1u << 0, SPEIZ_FLASH_RAM_ERASE_FAILS);
+  speiz_flash_ram_break_blocks(&ram, 1u << 0 | 1u << 1, SPEIZ_FLASH_RAM_ERASE_FAILS);
   save_in_new_block(6);
-  EXPECT_CHUNKS(1, 2, 4, 5, 6);
+  EXPECT_CHUNKS(1, 2, 3, 5, 6);
   open_log();
-  EXPECT_CHUNKS(1, 2, 4, 5, 6);
+  EXPECT_CHUNKS(1, 2, 3, 5, 6);
 }
 
 static void test_number_of_a_failed_block_is_not_used_again(void) {
@@ -1050,6 +1128,10 @@ int main(void) {
   RUN_TEST(test_log_opens_itself_if_opening_failed);
   RUN_TEST(test_saving_goes_on_as_soon_as_the_chip_answers_again);
   RUN_TEST(test_newest_block_stays_if_opening_has_missed_it);
+  RUN_TEST(test_chip_that_stops_answering_while_opening_loses_nothing);
+  RUN_TEST(test_nothing_is_erased_while_the_chip_does_not_answer);
+  RUN_TEST(test_block_that_cannot_be_read_is_not_erased);
+  RUN_TEST(test_damaged_header_of_the_newest_block_does_not_stop_saving);
   RUN_TEST(test_damaged_byte_while_opening_costs_no_history);
   RUN_TEST(test_start_of_reading_reports_every_read_error);
   RUN_TEST(test_chunk_that_does_not_count_as_saved_is_not_read);

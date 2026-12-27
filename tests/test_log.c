@@ -129,9 +129,10 @@ static void test_large_block_and_boot_numbers_work(void) {
   for (uint32_t i = 0; i < 2; i++) {
     setUp();
     open_log();
+    save(1);
     log_.current.block_header.block_seq = numbers[i] - 2;
     log_.boot_id = numbers[i];
-    save_range(1, 20);
+    save_range(2, 20);
     read_all(&before);
     TEST_ASSERT_EQUAL_UINT32(BLOCK_COUNT, before.blocks);
     TEST_ASSERT_GREATER_THAN_UINT32(numbers[i], log_.current.block_header.block_seq);

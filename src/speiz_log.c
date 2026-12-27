@@ -41,6 +41,20 @@ static int find_newest(speiz_log_t *log) {
   return 0;
 }
 
+/* If the chip does not answer, all blocks look erased. Returns an error then, or 0. */
+static int check_answer(const speiz_log_t *log) {
+  speiz_block_header_t header;
+  int found = 0;
+
+  if (log->newest_seq == 0) {
+    return 0; /* no block was found before either, so the chip can be new */
+  }
+  for (uint32_t block = 0; found == 0 && block < log->flash->block_count; block++) {
+    found = speiz_block_header_read(log->flash, block, &header);
+  }
+  return found == 1 ? 0 : SPEIZ_ERROR_FLASH;
+}
+
 int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash) {
   *log = (speiz_log_t){
       .flash = flash, .write_off = flash->block_size, .newest_block = NO_BLOCK, .boot_id = 1};
@@ -53,6 +67,9 @@ int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash) {
     last_seq = log->current.block_header.block_seq;
     result = find_newest(log);
   }
+  if (result == 0) {
+    result = check_answer(log);
+  }
   log->error = (int8_t)result;
   return result;
 }
@@ -63,13 +80,16 @@ static uint32_t block_to_erase(const speiz_log_t *log, uint32_t last) {
 }
 
 /* Erases a block to continue in it. It counts as full if that fails. Returns an error, and erases
- * nothing, if the block cannot be read, or if it is newer than all blocks that were found. */
+ * nothing, if the chip does not answer, or if the block is newer than all that were found. */
 static int start_block(speiz_log_t *log, uint32_t block, uint64_t first_time) {
   const speiz_flash_t *flash = log->flash;
   speiz_block_header_t *header = &log->current.block_header;
   speiz_block_header_t found = {0};
 
   int result = speiz_block_header_read(flash, block, &found);
+  if (result == 0) { /* it looks erased */
+    result = check_answer(log);
+  }
   if (result < 0) {
     return result;
   }
@@ -143,8 +163,10 @@ int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, const uint8
     log->failed_calls++;
     return SPEIZ_ERROR_FLASH;
   }
-  if (log->error != 0 || log->current.block_header.block_seq == 0) { /* it looked empty */
+  if (log->error != 0 || log->newest_seq == 0) { /* it looked empty */
+    uint32_t failed_calls = log->failed_calls;
     result = speiz_log_open(log, log->flash);
+    log->failed_calls = failed_calls;
   }
   uint32_t last_seq = log->current.block_header.block_seq;
   if (result == 0) {

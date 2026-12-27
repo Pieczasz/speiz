@@ -73,6 +73,14 @@ static bool read_fails(speiz_flash_ram_t *ram) {
   return false;
 }
 
+static bool is_silent(const speiz_flash_ram_t *ram) {
+  return ram->silence_armed && ram->reads_until_silence == 0;
+}
+
+static bool is_deaf(const speiz_flash_ram_t *ram) {
+  return is_silent(ram) && !ram->hears_in_silence;
+}
+
 static bool has_fault(const speiz_flash_ram_t *ram, uint32_t block, speiz_flash_ram_fault_t fault) {
   return block < 32 && (ram->broken_blocks >> block & 1u) != 0 && ram->fault == fault;
 }
@@ -94,6 +102,13 @@ static int ram_read(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t
   speiz_flash_ram_t *ram = ctx;
 
   check_range(ram, block, off, len);
+  if (is_silent(ram)) {
+    memset(buf, ram->silent_byte, len);
+    return 0;
+  }
+  if (ram->silence_armed) {
+    ram->reads_until_silence--;
+  }
   if (!ram->powered || read_fails(ram)) {
     return next_error(ram);
   }
@@ -107,6 +122,9 @@ static int ram_prog(void *ctx, uint32_t block, uint32_t off, const void *buf, ui
 
   check_range(ram, block, off, len);
   check_write(ram, off, buf, len);
+  if (is_deaf(ram)) {
+    return 0;
+  }
   if (!ram->powered) {
     return next_error(ram);
   }
@@ -141,6 +159,9 @@ static int ram_erase(void *ctx, uint32_t block) {
   speiz_flash_ram_t *ram = ctx;
 
   check_range(ram, block, 0, 0);
+  if (is_deaf(ram)) {
+    return 0;
+  }
   if (!ram->powered || has_fault(ram, block, SPEIZ_FLASH_RAM_ERASE_FAILS)) {
     return next_error(ram);
   }
@@ -164,6 +185,7 @@ void speiz_flash_ram_init(speiz_flash_ram_t *ram, speiz_flash_t *flash, uint8_t 
   ram->block_count = block_count;
   ram->prog_size = prog_size;
   ram->powered = true;
+  ram->silent_byte = ERASED_BYTE;
 
   flash->ctx = ram;
   flash->block_size = block_size;
@@ -194,6 +216,11 @@ void speiz_flash_ram_power_on(speiz_flash_ram_t *ram) {
 void speiz_flash_ram_fail_read_after(speiz_flash_ram_t *ram, uint32_t reads) {
   ram->read_error_armed = true;
   ram->reads_until_error = reads;
+}
+
+void speiz_flash_ram_go_silent_after(speiz_flash_ram_t *ram, uint32_t reads) {
+  ram->silence_armed = true;
+  ram->reads_until_silence = reads;
 }
 
 void speiz_flash_ram_break_blocks(speiz_flash_ram_t *ram, uint32_t blocks,

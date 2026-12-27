@@ -34,6 +34,11 @@ typedef struct speiz_flash_ram {
   bool read_error_armed;
   uint32_t reads_until_error;
 
+  bool silence_armed;
+  uint32_t reads_until_silence;
+  uint8_t silent_byte;   /* what is read then */
+  bool hears_in_silence; /* only the wire back is broken, so it still writes and erases */
+
   int last_error; /* only 0 means success, so errors are 1 and -1 in turn */
 
   uint32_t broken_blocks;
@@ -53,6 +58,10 @@ void speiz_flash_ram_power_on(speiz_flash_ram_t *ram);
 
 /* After `reads` more reads, one read fails. */
 void speiz_flash_ram_fail_read_after(speiz_flash_ram_t *ram, uint32_t reads);
+
+/* After `reads` more reads the chip does not answer, until `silence_armed` is false again. Nobody
+ * notices, because there is no error. */
+void speiz_flash_ram_go_silent_after(speiz_flash_ram_t *ram, uint32_t reads);
 
 /* Bit n of `blocks` breaks block n. Only the first 32 blocks can be broken. */
 void speiz_flash_ram_break_blocks(speiz_flash_ram_t *ram, uint32_t blocks,

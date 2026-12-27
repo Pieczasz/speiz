@@ -75,6 +75,9 @@ static void check(uint32_t blocks_may_be_lost) {
   speiz_reader_t reader;
   uint32_t next_number = 0;
 
+  if (log_.error != 0) {
+    return; /* it is closed and does not know everything, so speiz_read would not look either */
+  }
   for (uint32_t number = 0; number < chunk_count; number++) {
     chunks[number].found = false;
   }

@@ -219,9 +219,10 @@ the next call tries again. It only returns an error if there is no room left.
 
 **The device starts** (`speiz_log_open`). There is no list of chunks on flash. `find_newest` reads
 the headers of all blocks, and usually the chunks of one or two. It looks again until it finds
-nothing newer, because one damaged byte can hide the newest block. Writing continues in the block
-that was started last, behind everything in it. After 8191 restarts in one block, a new one is
-started instead, because a chunk has only 13 bits for them.
+nothing newer, because one damaged byte can hide the newest block. A chip that does not answer looks
+erased, so at the end there must still be a block with a header (`check_answer`). Writing continues
+in the block that was started last, behind everything in it. After 8191 restarts in one block, a new
+one is started instead, because a chunk has only 13 bits for them.
 
 **The flash fails** (`speiz_log_append`). An error is not the end, the next call just tries again.
 Only a try that erases blocks for nothing wears out the flash, so these get rarer: after n failed
@@ -267,8 +268,9 @@ A reader continues at `current.off`. The next chunk goes to `write_off`, behind 
 | The power fails at every start, in a new block | The block with the newest chunk is never erased, so this costs at most the oldest block. The next chunk goes behind the damage, so the new block is only erased again when it is full |
 | Erasing fails and leaves old chunks behind | The checksum of a chunk includes the one of its block, so they do not count |
 | A chunk is written, but reading it back fails | It is saved again. The second try is marked (`second_try`), and the reader skips the copy |
-| The connection to the flash breaks | Before a block is erased, its header is read. If that fails, nothing is erased. If only writing fails, speiz stops after 4 failed blocks. The next call tries the same 4 again, so the rest of the history stays |
-| The chip was not ready when the log was opened, so blocks looked erased | If the whole flash looked empty, the log is opened again before anything is written. Before a block is erased, its number is checked. If it is newer than all blocks that were found, it stays, and the next call opens the log again |
+| The connection to the flash breaks | Before a block is erased, its header is read. If that fails, nothing is erased. If the block looks erased, speiz looks for any other block with a header, because all of them look erased if the chip does not answer |
+| Only writing fails | speiz stops after 4 failed blocks. The next call tries the same 4 again, so the rest of the history stays |
+| The chip was not ready when the log was opened, so blocks looked erased | As long as the whole flash looks empty, the log is opened again before every save. Before a block is erased, its number is checked. If it is newer than all blocks that were found, it stays, and the next call opens the log again |
 | A firmware update uses other flash settings or another format | Both are in every block header, and speiz refuses to open if they are different |
 | The clock is set back | A new chunk is started. The order comes from the block numbers and the place in the block, not from the time |
 | The clock starts at 0 after a restart | Every chunk has a boot number (`boot_id`), so it is clear which times belong together |

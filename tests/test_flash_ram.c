@@ -181,6 +181,30 @@ static void expect_byte(uint32_t block, uint8_t expected) {
   TEST_ASSERT_EQUAL_HEX8(expected, byte);
 }
 
+static void test_silent_chip_reports_no_error(void) {
+  const uint8_t data = 0x50;
+  prog(1, 0, &data, 1);
+
+  speiz_flash_ram_go_silent_after(&ram, 1);
+  expect_byte(1, 0x50);
+  expect_byte(1, 0xFF);
+  ram.silent_byte = 0x00;
+  expect_byte(1, 0x00);
+  TEST_ASSERT_EQUAL_INT(0, flash.erase(flash.ctx, 1));
+  prog(0, 0, &data, 1);
+  ram.silence_armed = false;
+  expect_byte(1, 0x50);
+  expect_byte(0, 0xFF);
+
+  speiz_flash_ram_go_silent_after(&ram, 0);
+  ram.hears_in_silence = true;
+  TEST_ASSERT_EQUAL_INT(0, flash.erase(flash.ctx, 1));
+  prog(0, 0, &data, 1);
+  ram.silence_armed = false;
+  expect_byte(1, 0xFF);
+  expect_byte(0, 0x50);
+}
+
 static void test_broken_block_fails_in_the_chosen_way(void) {
   const uint8_t data = 0x50;
   prog(1, 0, &data, 1);
@@ -271,6 +295,7 @@ int main(void) {
   RUN_TEST(test_torn_write_changes_only_the_unit_in_progress);
   RUN_TEST(test_torn_erase_leaves_a_mix_of_old_and_erased_bits);
   RUN_TEST(test_one_read_fails_after_the_given_number_of_reads);
+  RUN_TEST(test_silent_chip_reports_no_error);
   RUN_TEST(test_broken_block_fails_in_the_chosen_way);
   RUN_TEST(test_other_blocks_keep_working_next_to_a_broken_one);
   return UNITY_END();
