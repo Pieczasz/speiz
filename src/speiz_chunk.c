@@ -7,11 +7,14 @@
 #define PART_SIZE 20u  /* bytes per read, enough for the largest chunk header */
 #define WRITE_SIZE 32u /* bytes per write, and no write crosses a multiple of it */
 #define CRC_SIZE 4u
-#define RESTARTS_FOLLOW 0x80u       /* in the series byte: the next field exists */
-#define RESTARTS_VARINT_MAX 2u      /* bytes */
-#define PAYLOAD_SIZE_VARINT_MAX 2u  /* bytes */
-#define TIME_VARINT_MAX 10u         /* bytes */
-#define ERASED_PAYLOAD_SIZE 0x3FFFu /* FF FF read as a varint */
+#define RESTARTS_FOLLOW 0x80u      /* in the series byte: the next field exists */
+#define RESTARTS_VARINT_MAX 2u     /* bytes */
+#define PAYLOAD_SIZE_VARINT_MAX 2u /* bytes */
+#define TIME_VARINT_MAX 10u        /* bytes */
+
+/* 256 samples never need more. Damaged bytes often seem to be a header with a larger payload, and
+ * then its checksum does not have to be calculated. FF FF read as a varint is 16383. */
+#define MAX_PAYLOAD_SIZE 4096u
 
 /* 0, -1, 1, -2, 2 become 0, 1, 2, 3, 4. A chunk can be older than the start time of its block. */
 static uint64_t zigzag(uint64_t change) { return (change << 1) ^ (0u - (change >> 63)); }
@@ -24,7 +27,7 @@ static uint32_t size_on_flash(const speiz_flash_t *flash, uint32_t size) {
 }
 
 static bool fits(const speiz_flash_t *flash, uint32_t payload_off, uint32_t payload_size) {
-  return payload_size != 0 && payload_size < ERASED_PAYLOAD_SIZE &&
+  return payload_size != 0 && payload_size <= MAX_PAYLOAD_SIZE &&
          payload_off + payload_size <= flash->block_size;
 }
 

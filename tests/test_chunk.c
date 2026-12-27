@@ -163,6 +163,43 @@ static void test_chunk_without_a_payload_does_not_count(void) {
   TEST_ASSERT_EQUAL_INT(0, find_from(OFFSET));
 }
 
+/* A chunk full of zeros. Only its start is stored, because all of it is too much for a small chip.
+ */
+static uint8_t large_chunk[32];
+
+static int prog_start(void *ctx, uint32_t block, uint32_t off, const void *buf, uint32_t len) {
+  (void)ctx;
+  (void)block;
+  if (off < sizeof large_chunk) {
+    memcpy(large_chunk + off, buf, len);
+  }
+  return 0;
+}
+
+static int read_start_and_zeros(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t len) {
+  (void)ctx;
+  (void)block;
+  for (uint32_t i = 0; i < len; i++) {
+    ((uint8_t *)buf)[i] = off + i < sizeof large_chunk ? large_chunk[off + i] : 0;
+  }
+  return 0;
+}
+
+static void test_largest_payload_has_4096_bytes(void) {
+  static const uint8_t zeros[4097];
+  speiz_chunk_header_t header = SMALL_CHUNK;
+  flash.block_size = 8192;
+  flash.prog = prog_start;
+  flash.read = read_start_and_zeros;
+
+  header.payload_size = 4096;
+  TEST_ASSERT_TRUE(speiz_chunk_write(&flash, &place, 0, &header, zeros));
+  TEST_ASSERT_EQUAL_INT(1, find_from(0));
+  header.payload_size = 4097;
+  TEST_ASSERT_TRUE(speiz_chunk_write(&flash, &place, 0, &header, zeros));
+  TEST_ASSERT_EQUAL_INT(0, find_from(0));
+}
+
 static void test_no_chunk_fits_at_the_end_of_a_block(void) {
   memset(memory, 0x01, sizeof memory);
   for (uint32_t off = BLOCK_SIZE - 8; off <= BLOCK_SIZE; off++) {
@@ -308,6 +345,7 @@ int main(void) {
   RUN_TEST(test_chunk_only_counts_in_its_own_block);
   RUN_TEST(test_erased_and_zeroed_flash_hold_no_chunk);
   RUN_TEST(test_chunk_without_a_payload_does_not_count);
+  RUN_TEST(test_largest_payload_has_4096_bytes);
   RUN_TEST(test_no_chunk_fits_at_the_end_of_a_block);
   RUN_TEST(test_every_single_flipped_bit_is_noticed);
   RUN_TEST(test_torn_chunk_is_never_valid);

@@ -63,8 +63,8 @@ start of the block, and the first sample of a chunk has place 0.
 To find all chunks of a block:
 
 1. Start right behind the block header.
-2. There is a chunk if the payload size is not 0 or 16383 (erased bytes), the chunk ends inside the
-   block, and the checksum is correct. Continue behind it, at the next multiple of `prog_size`.
+2. There is a chunk if the payload size is between 1 and 4096, the chunk ends inside the block, and
+   the checksum is correct. Continue behind it, at the next multiple of `prog_size`.
 3. If there is none, the bytes here are damaged or unused, for example because the power failed.
    Continue `prog_size` bytes further.
 4. Stop when the rest of the block is erased. This is where speiz writes the next chunk.
