@@ -50,22 +50,20 @@ static uint8_t *put_fields(uint8_t *end, const speiz_chunk_header_t *header,
 /* Returns the end. */
 static const uint8_t *get_fields(const uint8_t *start, speiz_chunk_header_t *header,
                                  const speiz_block_header_t *block_header) {
-  uint64_t restarts_and_try = 0;
-  uint64_t payload_size;
-  uint64_t time;
   uint32_t series = *start++;
-  if (series >= RESTARTS_FOLLOW) {
-    start = speiz_get_varint(start, RESTARTS_VARINT_MAX, &restarts_and_try);
-  }
-  header->samples = (uint16_t)(*start++ + 1u);
-  start = speiz_get_varint(start, PAYLOAD_SIZE_VARINT_MAX, &payload_size);
-  start = speiz_get_varint(start, TIME_VARINT_MAX, &time);
+  uint64_t number = 0;
 
   header->series = (uint8_t)(series & ~RESTARTS_FOLLOW);
-  header->boot_id = block_header->boot_id + (uint32_t)(restarts_and_try >> 1);
-  header->second_try = (restarts_and_try & 1u) != 0;
-  header->payload_size = (uint16_t)payload_size;
-  header->first_time = block_header->first_time + unzigzag(time);
+  if (series >= RESTARTS_FOLLOW) {
+    start = speiz_get_varint(start, RESTARTS_VARINT_MAX, &number);
+  }
+  header->boot_id = block_header->boot_id + (uint32_t)(number >> 1);
+  header->second_try = (number & 1u) != 0;
+  header->samples = (uint16_t)(*start++ + 1u);
+  start = speiz_get_varint(start, PAYLOAD_SIZE_VARINT_MAX, &number);
+  header->payload_size = (uint16_t)number;
+  start = speiz_get_varint(start, TIME_VARINT_MAX, &number);
+  header->first_time = block_header->first_time + unzigzag(number);
   return start;
 }
 

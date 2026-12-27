@@ -124,7 +124,7 @@ real board yet.
   takes 45 ms, but an old chip can need 400 ms.
 - One call only erases more than one block if a block is broken.
 - The first save on an empty chip looks at all blocks once more. With 8 MB that takes 30 ms.
-- A call needs at most 460 bytes of stack on a Cortex-M0+, plus what your three functions need.
+- A call needs at most 470 bytes of stack on a Cortex-M0+, plus what your three functions need.
 
 ## Deep sleep
 
