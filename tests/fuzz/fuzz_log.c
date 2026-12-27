@@ -39,14 +39,13 @@ static uint64_t time_of(uint32_t number) {
 
 static void expect_right_content(uint32_t block, const speiz_chunk_header_t *header,
                                  uint32_t number) {
-  uint8_t payload[MAX_PAYLOAD];
+  const uint8_t *payload = memory + block * BLOCK_SIZE + header->payload_off;
 
   assert(number < chunk_count);
   assert(header->first_time == time_of(number));
   assert(header->samples == samples_of(number));
   assert(header->payload_size == chunks[number].size);
   assert(header->series == chunks[number].series);
-  assert(flash.read(flash.ctx, block, header->payload_off, payload, header->payload_size) == 0);
   for (uint32_t i = 0; i < header->payload_size; i++) {
     assert(payload[i] == payload_byte(number, i));
   }

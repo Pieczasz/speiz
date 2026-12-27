@@ -22,10 +22,9 @@ static int prog(uint32_t block, uint32_t off, const void *data, uint32_t len) {
 }
 
 static bool block_is_erased(uint32_t block) {
-  uint8_t content[BLOCK_SIZE], erased[BLOCK_SIZE];
+  uint8_t erased[BLOCK_SIZE];
   memset(erased, 0xFF, sizeof erased);
-  TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, block, 0, content, BLOCK_SIZE));
-  return memcmp(content, erased, BLOCK_SIZE) == 0;
+  return memcmp(memory + block * BLOCK_SIZE, erased, BLOCK_SIZE) == 0;
 }
 
 static void test_init_copies_the_shape_into_the_contract(void) {
@@ -87,33 +86,6 @@ static void test_erase_restores_one_whole_block_and_no_other(void) {
   TEST_ASSERT_EQUAL_HEX8(0x00, in_block_2);
 }
 
-static void test_a_block_that_does_not_exist_is_refused(void) {
-  uint8_t byte = 0;
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.read(flash.ctx, BLOCK_COUNT, 0, &byte, 1));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, prog(BLOCK_COUNT, 0, &byte, 1));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.erase(flash.ctx, BLOCK_COUNT));
-}
-
-static void test_reaching_past_the_end_of_a_block_is_refused(void) {
-  uint8_t bytes[2] = {0, 0};
-  TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, 0, BLOCK_SIZE - 2, bytes, 2));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.read(flash.ctx, 0, BLOCK_SIZE - 1, bytes, 2));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, prog(0, BLOCK_SIZE - 1, bytes, 2));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.read(flash.ctx, 0, 0xFFFFFFFFu, bytes, 2));
-  TEST_ASSERT_TRUE(block_is_erased(0));
-  TEST_ASSERT_TRUE(block_is_erased(1));
-}
-
-static void test_writes_must_be_whole_program_units(void) {
-  const uint8_t data[8] = {0};
-  speiz_flash_ram_init(&ram, &flash, memory, BLOCK_SIZE, BLOCK_COUNT, 4);
-
-  TEST_ASSERT_EQUAL_INT(0, prog(0, 8, data, 4));
-  TEST_ASSERT_EQUAL_INT(0, prog(0, 16, data, 8));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, prog(0, 30, data, 4));
-  TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, prog(0, 32, data, 3));
-}
-
 static void test_counters_count_the_work_done(void) {
   const uint8_t data[8] = {0};
   uint8_t byte;
@@ -125,7 +97,6 @@ static void test_counters_count_the_work_done(void) {
   prog(0, 8, data, 2);
   flash.erase(flash.ctx, 3);
   flash.read(flash.ctx, 0, 0, &byte, 1);
-  prog(BLOCK_COUNT, 0, data, 1);
 
   TEST_ASSERT_EQUAL_UINT32(2, ram.prog_calls);
   TEST_ASSERT_EQUAL_UINT32(10, ram.prog_bytes);
@@ -251,7 +222,8 @@ static void test_other_blocks_keep_working_next_to_a_broken_one(void) {
 
 static void test_torn_write_changes_only_the_unit_in_progress(void) {
   const uint8_t data[16] = {0};
-  uint8_t before[BLOCK_SIZE], after[BLOCK_SIZE];
+  const uint8_t *after = memory;
+  uint8_t before[BLOCK_SIZE];
 
   ram.prog_size = 8;
   memset(before, 0xFF, sizeof before);
@@ -259,9 +231,7 @@ static void test_torn_write_changes_only_the_unit_in_progress(void) {
   speiz_flash_ram_tear_on_cut(&ram, 1);
   speiz_flash_ram_cut_power_after(&ram, 1);
   TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, prog(0, 0, data, sizeof data));
-  speiz_flash_ram_power_on(&ram);
 
-  flash.read(flash.ctx, 0, 0, after, sizeof after);
   TEST_ASSERT_EQUAL_HEX8_ARRAY(before, after, 8);
   TEST_ASSERT_EQUAL_HEX8_ARRAY(before + 16, after + 16, BLOCK_SIZE - 16);
   TEST_ASSERT_FALSE(memcmp(after + 8, before + 8, 8) == 0);
@@ -269,20 +239,19 @@ static void test_torn_write_changes_only_the_unit_in_progress(void) {
 }
 
 static void test_torn_erase_leaves_a_mix_of_old_and_erased_bits(void) {
-  uint8_t old[BLOCK_SIZE], now[BLOCK_SIZE];
+  uint8_t *const now = memory + BLOCK_SIZE;
+  uint8_t old[BLOCK_SIZE];
 
   memset(old, 0x0F, sizeof old);
-  memcpy(memory + BLOCK_SIZE, old, sizeof old);
+  memcpy(now, old, sizeof old);
   speiz_flash_ram_tear_on_cut(&ram, 1);
   speiz_flash_ram_cut_power_after(&ram, 0);
   TEST_ASSERT_EQUAL_INT(SPEIZ_FLASH_RAM_ERROR, flash.erase(flash.ctx, 1));
-  speiz_flash_ram_power_on(&ram);
 
-  flash.read(flash.ctx, 1, 0, now, sizeof now);
   for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
     TEST_ASSERT_EQUAL_HEX8(0x0F, now[i] & 0x0F);
   }
-  TEST_ASSERT_FALSE(memcmp(old, now, sizeof now) == 0);
+  TEST_ASSERT_FALSE(memcmp(old, now, sizeof old) == 0);
   TEST_ASSERT_FALSE(block_is_erased(1));
 }
 
@@ -294,9 +263,6 @@ int main(void) {
   RUN_TEST(test_programming_can_only_clear_bits);
   RUN_TEST(test_programming_touches_only_its_own_bytes);
   RUN_TEST(test_erase_restores_one_whole_block_and_no_other);
-  RUN_TEST(test_a_block_that_does_not_exist_is_refused);
-  RUN_TEST(test_reaching_past_the_end_of_a_block_is_refused);
-  RUN_TEST(test_writes_must_be_whole_program_units);
   RUN_TEST(test_counters_count_the_work_done);
   RUN_TEST(test_strict_mode_refuses_a_second_write_to_the_same_unit);
   RUN_TEST(test_power_cut_stops_a_write_in_the_middle);

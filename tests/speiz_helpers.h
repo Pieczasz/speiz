@@ -35,20 +35,9 @@ static speiz_t history;
 static entry_t list[MAX_SAMPLES];
 static uint32_t list_size;
 
-static int (*ram_read)(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t len);
-
-/* What speiz.h promises about every read. The fake flash itself checks the writes. */
-static inline int checked_read(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t len) {
-  TEST_ASSERT_LESS_OR_EQUAL_UINT32(32, len);
-  TEST_ASSERT_LESS_OR_EQUAL_UINT32(flash.block_size, off + len);
-  return ram_read(ctx, block, off, buf, len);
-}
-
 static inline void new_chip(uint32_t block_size, uint16_t prog_size) {
   speiz_flash_ram_init(&ram, &flash, chip, block_size, sizeof chip / block_size, prog_size);
   ram.strict = true;
-  ram_read = flash.read;
-  flash.read = checked_read;
   config = (speiz_config_t){.flash = &flash, .memory = memory, .memory_size = sizeof memory};
   list_size = 0;
 }

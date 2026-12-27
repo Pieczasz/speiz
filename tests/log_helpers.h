@@ -97,16 +97,15 @@ static inline void read_all(content_t *content) {
   speiz_reader_init(&reader, &flash);
   content->blocks = 0;
   while ((found = speiz_reader_next(&reader)) == 1) {
-    uint8_t payload[MAX_PAYLOAD];
     uint32_t number = (uint32_t)reader.chunk.first_time;
 
     TEST_ASSERT_EQUAL_UINT8(series_of(number), reader.chunk.series);
     TEST_ASSERT_EQUAL_UINT16(samples_of(number), reader.chunk.samples);
     TEST_ASSERT_EQUAL_UINT16(payload_size_of(number), reader.chunk.payload_size);
-    TEST_ASSERT_EQUAL_INT(0, flash.read(flash.ctx, reader.place.block, reader.chunk.payload_off,
-                                        payload, reader.chunk.payload_size));
     for (uint32_t i = 0; i < reader.chunk.payload_size; i++) {
-      TEST_ASSERT_EQUAL_HEX8(payload_byte(number, i), payload[i]);
+      uint8_t byte;
+      flash.read(flash.ctx, reader.place.block, reader.chunk.payload_off + i, &byte, 1);
+      TEST_ASSERT_EQUAL_HEX8(payload_byte(number, i), byte);
     }
 
     TEST_ASSERT_LESS_THAN_UINT32(MAX_CHUNKS, count);

@@ -10,10 +10,6 @@ static uint8_t *block_start(const speiz_flash_ram_t *ram, uint32_t block) {
   return ram->mem + (size_t)block * ram->block_size;
 }
 
-static bool in_range(const speiz_flash_ram_t *ram, uint32_t block, uint32_t off, uint32_t len) {
-  return block < ram->block_count && off <= ram->block_size && len <= ram->block_size - off;
-}
-
 static bool is_erased(const uint8_t *bytes, uint32_t len) {
   for (uint32_t i = 0; i < len; i++) {
     if (bytes[i] != ERASED_BYTE) {
@@ -76,33 +72,39 @@ static bool has_fault(const speiz_flash_ram_t *ram, uint32_t block, speiz_flash_
   return block < 32 && (ram->broken_blocks >> block & 1u) != 0 && ram->fault == fault;
 }
 
+/* What speiz.h promises about every call. If speiz breaks it, the test program stops. */
+static void check_range(const speiz_flash_ram_t *ram, uint32_t block, uint32_t off, uint32_t len) {
+  assert(block < ram->block_count);
+  assert(len <= 32);
+  assert(off <= ram->block_size && len <= ram->block_size - off);
+}
+
+static void check_write(const speiz_flash_ram_t *ram, uint32_t off, const void *buf, uint32_t len) {
+  assert((uintptr_t)buf % 8 == 0);
+  assert(off / 32 == (off + len - 1) / 32);
+  assert(off % ram->prog_size == 0 && len % ram->prog_size == 0);
+}
+
 static int ram_read(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t len) {
   speiz_flash_ram_t *ram = ctx;
 
-  if (!ram->powered || !in_range(ram, block, off, len) || read_fails(ram)) {
+  check_range(ram, block, off, len);
+  if (!ram->powered || read_fails(ram)) {
     return SPEIZ_FLASH_RAM_ERROR;
   }
   memcpy(buf, block_start(ram, block) + off, len);
   return 0;
 }
 
-/* What speiz.h promises about every write. If speiz breaks it, the test program stops. */
-static void check_promises(uint32_t off, const void *buf, uint32_t len) {
-  assert((uintptr_t)buf % 8 == 0);
-  assert(off / 32 == (off + len - 1) / 32);
-}
-
 static int ram_prog(void *ctx, uint32_t block, uint32_t off, const void *buf, uint32_t len) {
   speiz_flash_ram_t *ram = ctx;
   const uint8_t *data = buf;
 
-  if (!ram->powered || !in_range(ram, block, off, len)) {
+  check_range(ram, block, off, len);
+  check_write(ram, off, buf, len);
+  if (!ram->powered) {
     return SPEIZ_FLASH_RAM_ERROR;
   }
-  if (off % ram->prog_size != 0 || len % ram->prog_size != 0) {
-    return SPEIZ_FLASH_RAM_ERROR;
-  }
-  check_promises(off, buf, len);
 
   uint8_t *target = block_start(ram, block) + off;
   if (ram->strict && !is_erased(target, len)) {
@@ -133,10 +135,8 @@ static int ram_prog(void *ctx, uint32_t block, uint32_t off, const void *buf, ui
 static int ram_erase(void *ctx, uint32_t block) {
   speiz_flash_ram_t *ram = ctx;
 
-  if (!ram->powered || block >= ram->block_count) {
-    return SPEIZ_FLASH_RAM_ERROR;
-  }
-  if (has_fault(ram, block, SPEIZ_FLASH_RAM_ERASE_FAILS)) {
+  check_range(ram, block, 0, 0);
+  if (!ram->powered || has_fault(ram, block, SPEIZ_FLASH_RAM_ERASE_FAILS)) {
     return SPEIZ_FLASH_RAM_ERROR;
   }
   if (has_fault(ram, block, SPEIZ_FLASH_RAM_ERASE_DOES_NOTHING)) {

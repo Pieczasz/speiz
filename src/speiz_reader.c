@@ -25,7 +25,7 @@ int speiz_reader_start(speiz_reader_t *reader, const speiz_log_t *log, uint32_t 
   }
   int found = speiz_block_next(reader->flash, &reader->place, reader->end_seq);
   if (reader->place.block_header.block_seq == block_seq && off < log->flash->block_size) {
-    reader->place.off = off;
+    reader->place.off = off & ~(log->flash->prog_size - 1u); /* where a chunk can start */
   }
   return found;
 }

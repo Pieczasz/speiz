@@ -40,12 +40,16 @@ static int append_zeros(speiz_chunk_header_t header) {
   return speiz_log_append(&log_, &header, payload);
 }
 
-static void test_chunks_fill_a_block_to_the_last_byte(void) {
+static void fill_first_block(void) {
   const uint16_t payload_size = 24; /* 32 bytes with the header */
   open_log();
   for (uint32_t i = 0; i < (BLOCK_SIZE - SPEIZ_BLOCK_HEADER_SIZE) / 32; i++) {
     TEST_ASSERT_EQUAL_INT(0, append_zeros((speiz_chunk_header_t){.payload_size = payload_size}));
   }
+}
+
+static void test_chunks_fill_a_block_to_the_last_byte(void) {
+  fill_first_block();
   TEST_ASSERT_EQUAL_UINT32(BLOCK_SIZE, log_.write_off);
   TEST_ASSERT_EQUAL_UINT32(1, ram.erase_calls);
 }
@@ -407,12 +411,28 @@ static void test_reading_can_start_at_any_other_place(void) {
   }
 }
 
+/* An offset that comes from outside can be anything. The fake flash stops if a read is outside. */
+static void test_reading_never_leaves_a_full_block(void) {
+  fill_first_block();
+  for (uint32_t off = 0; off < BLOCK_SIZE; off++) {
+    speiz_reader_t reader;
+    uint32_t chunks = 0;
+    TEST_ASSERT_EQUAL_INT(1, speiz_reader_start(&reader, &log_, 1, off));
+    while (speiz_reader_next(&reader) == 1) {
+      chunks++;
+    }
+    TEST_ASSERT_EQUAL_UINT32(off < 32 ? 7 : (BLOCK_SIZE - off / 4 * 4) / 32, chunks);
+  }
+}
+
 static const uint32_t MANY_READS = 10000;
 
 static void start_counting_reads(void) { speiz_flash_ram_fail_read_after(&ram, MANY_READS); }
 static uint32_t counted_reads(void) { return MANY_READS - ram.reads_until_error; }
 
 static void test_opening_and_reading_need_few_reads(void) {
+  speiz_reader_t reader;
+  uint32_t chunks = 0;
   new_chip(MAX_BLOCK_COUNT, 4);
   open_log();
   save_range(1, 50);
@@ -423,8 +443,11 @@ static void test_opening_and_reading_need_few_reads(void) {
   TEST_ASSERT_LESS_THAN_UINT32(2 * MAX_BLOCK_COUNT + 2 * 18, counted_reads());
 
   start_counting_reads();
-  read_all(&after);
-  TEST_ASSERT_LESS_THAN_UINT32(7 * after.chunks, counted_reads());
+  speiz_reader_init(&reader, &flash);
+  while (speiz_reader_next(&reader) == 1) {
+    chunks++;
+  }
+  TEST_ASSERT_LESS_THAN_UINT32(6 * chunks, counted_reads());
 }
 
 /* The place of a block follows from its number, so its header is read twice, and no other one. */
@@ -465,6 +488,7 @@ int main(void) {
   RUN_TEST(test_reading_can_start_at_every_chunk);
   RUN_TEST(test_reading_starts_with_the_oldest_chunk_if_the_wanted_one_is_gone);
   RUN_TEST(test_reading_can_start_at_any_other_place);
+  RUN_TEST(test_reading_never_leaves_a_full_block);
   RUN_TEST(test_opening_and_reading_need_few_reads);
   RUN_TEST(test_reading_starts_without_a_search);
   return UNITY_END();
