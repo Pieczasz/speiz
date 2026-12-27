@@ -73,10 +73,10 @@ index ad4789d..cf153b6 100644
    return value;
  }
 diff --git a/src/speiz_bits.h b/src/speiz_bits.h
-index 70c8a21..67a42e6 100644
+index 5f57930..256564b 100644
 --- a/src/speiz_bits.h
 +++ b/src/speiz_bits.h
-@@ -34,4 +34,7 @@ void speiz_put_bits(speiz_bit_writer_t *writer, uint32_t value, uint32_t count);
+@@ -32,4 +32,7 @@ void speiz_put_bits(speiz_bit_writer_t *writer, uint32_t value, uint32_t count);
  /* Bits after the end read as 0 and still count as used. */
  uint32_t speiz_get_bits(speiz_bit_reader_t *reader, uint32_t count);
  
@@ -85,7 +85,7 @@ index 70c8a21..67a42e6 100644
 +
  #endif
 diff --git a/src/speiz_rlgr.c b/src/speiz_rlgr.c
-index 77c037c..2e1efef 100644
+index 1e2b6f0..d97bdb4 100644
 --- a/src/speiz_rlgr.c
 +++ b/src/speiz_rlgr.c
 @@ -64,12 +64,9 @@ static void put_number(speiz_rlgr_t *rlgr, speiz_bit_writer_t *writer, uint32_t
@@ -103,10 +103,10 @@ index 77c037c..2e1efef 100644
      number = (ones << low_bits) | speiz_get_bits(reader, low_bits);
    } else {
 diff --git a/tests/test_bits.c b/tests/test_bits.c
-index f1681e1..37b6616 100644
+index 179598b..3c25bdd 100644
 --- a/tests/test_bits.c
 +++ b/tests/test_bits.c
-@@ -80,6 +80,18 @@ static void test_8_bytes_are_read_at_once_and_errors_are_remembered(void) {
+@@ -95,6 +95,18 @@ static void test_8_bytes_are_read_at_once_and_errors_are_remembered(void) {
    TEST_ASSERT_TRUE(reader.has_failed);
  }
  
@@ -125,8 +125,8 @@ index f1681e1..37b6616 100644
  int main(void) {
    UNITY_BEGIN();
    RUN_TEST(test_bits_fill_bytes_from_the_highest_bit);
-@@ -88,5 +100,6 @@ int main(void) {
-   RUN_TEST(test_reading_returns_what_was_written);
+@@ -104,5 +116,6 @@ int main(void) {
+   RUN_TEST(test_payload_can_be_behind_the_first_64_kb);
    RUN_TEST(test_bits_after_the_end_are_zero_but_count_as_used);
    RUN_TEST(test_8_bytes_are_read_at_once_and_errors_are_remembered);
 +  RUN_TEST(test_counting_ones_stops_after_a_zero_or_at_the_maximum);
