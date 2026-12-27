@@ -32,7 +32,7 @@ bool speiz_chunk_write(const speiz_flash_t *flash, const speiz_place_t *place, u
                        speiz_chunk_header_t *header, const uint8_t *payload);
 
 /* Moves `place` behind the next valid chunk. Returns 1, 0 if there is none and `place` is where the
- * erased rest begins, or -1 if the flash cannot be read. */
+ * erased rest begins, or an error. */
 int speiz_chunk_find(const speiz_flash_t *flash, speiz_place_t *place,
                      speiz_chunk_header_t *header);
 

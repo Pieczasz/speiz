@@ -139,7 +139,7 @@ int speiz_decoder_next(speiz_decoder_t *decoder, uint64_t *time, int32_t *value)
     decoder->time += decoder->step;
   }
   if (decoder->value_bits.has_failed || decoder->time_bits.has_failed) {
-    return -1;
+    return SPEIZ_ERROR_FLASH;
   }
   if (read_too_much(decoder)) {
     decoder->samples_left = 0;

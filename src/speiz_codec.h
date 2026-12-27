@@ -50,7 +50,7 @@ void speiz_encoder_restart(speiz_encoder_t *encoder);
 void speiz_decoder_init(speiz_decoder_t *decoder, const speiz_flash_t *flash, uint32_t block,
                         const speiz_chunk_header_t *chunk);
 
-/* Returns 1, 0 at the end or if the payload ends too early, or -1 if the flash cannot be read. */
+/* Returns 1, 0 at the end or if the payload ends too early, or an error. */
 int speiz_decoder_next(speiz_decoder_t *decoder, uint64_t *time, int32_t *value);
 
 #endif

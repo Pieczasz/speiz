@@ -37,6 +37,10 @@ typedef struct speiz_flash {
   int (*erase)(void *ctx, uint32_t block);
 } speiz_flash_t;
 
+#define SPEIZ_ERROR_FLASH (-1)  /* the flash does not work now, but go on, speiz tries again */
+#define SPEIZ_ERROR_FORMAT (-2) /* written with other flash settings or another version */
+#define SPEIZ_ERROR_USAGE (-3)  /* a mistake in the program, like wrong settings */
+
 #ifdef __cplusplus
 }
 #endif

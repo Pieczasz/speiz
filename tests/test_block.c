@@ -114,7 +114,7 @@ static void test_read_reports_another_version(void) {
   write_example();
   bytes[2] = SPEIZ_FORMAT_VERSION + 1;
   put_le32(bytes + 28, speiz_crc32c(0, bytes, 28));
-  TEST_ASSERT_EQUAL_INT(-1, read_example());
+  TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_FORMAT, read_example());
 }
 
 static void test_read_notices_every_other_size(void) {
@@ -129,7 +129,7 @@ static void test_read_notices_every_other_size(void) {
       other.prog_size = prog_size;
       int found = speiz_block_header_read(&other, 3, &header);
       bool same = block_size == FLASH.block_size && prog_size == FLASH.prog_size;
-      TEST_ASSERT_EQUAL_INT(same ? 1 : -1, found);
+      TEST_ASSERT_EQUAL_INT(same ? 1 : SPEIZ_ERROR_FORMAT, found);
       valid += same;
     }
   }
@@ -139,7 +139,7 @@ static void test_read_notices_every_other_size(void) {
 static void test_errors_of_the_flash_are_reported(void) {
   for (result = -1; result <= 1; result += 2) {
     TEST_ASSERT_EQUAL_INT(result, speiz_block_header_write(&FLASH, 3, &EXAMPLE));
-    TEST_ASSERT_EQUAL_INT(-1, read_example());
+    TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_FLASH, read_example());
   }
 }
 

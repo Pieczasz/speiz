@@ -267,7 +267,7 @@ static void test_read_error_is_reported_at_every_read(void) {
   write_example();
   for (uint32_t failing = 0; failing < reads; failing++) {
     speiz_flash_ram_fail_read_after(&ram, failing);
-    TEST_ASSERT_EQUAL_INT(-1, find_from(OFFSET));
+    TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_FLASH, find_from(OFFSET));
     TEST_ASSERT_EQUAL_UINT32(OFFSET, place.off);
     TEST_ASSERT_EQUAL_INT(1, find_from(OFFSET));
   }
@@ -283,7 +283,7 @@ static void test_search_continues_after_a_read_error(void) {
       TEST_ASSERT_GREATER_THAN_UINT32(SIZE, failing);
       break;
     }
-    TEST_ASSERT_EQUAL_INT(-1, result);
+    TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_FLASH, result);
     TEST_ASSERT_EQUAL_INT(0, speiz_chunk_find(&flash, &place, &found));
     TEST_ASSERT_EQUAL_UINT32(OFFSET + SIZE, place.off);
   }

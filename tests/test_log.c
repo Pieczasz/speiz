@@ -42,11 +42,13 @@ static int append_zeros(speiz_chunk_header_t header) {
 
 static void test_payload_sizes_that_cannot_be_stored_are_refused(void) {
   const uint16_t largest = BLOCK_SIZE - SPEIZ_BLOCK_HEADER_SIZE - SPEIZ_CHUNK_MAX_HEADER_SIZE;
+  const uint16_t refused[] = {0, largest + 1, UINT16_MAX};
   open_log();
   TEST_ASSERT_EQUAL_INT(0, append_zeros((speiz_chunk_header_t){.payload_size = largest}));
-  TEST_ASSERT_EQUAL_INT(-1, append_zeros((speiz_chunk_header_t){.payload_size = largest + 1}));
-  TEST_ASSERT_EQUAL_INT(-1, append_zeros((speiz_chunk_header_t){.payload_size = 0}));
-  TEST_ASSERT_EQUAL_INT(-1, append_zeros((speiz_chunk_header_t){.payload_size = UINT16_MAX}));
+  for (uint32_t i = 0; i < 3; i++) {
+    speiz_chunk_header_t header = {.payload_size = refused[i]};
+    TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_USAGE, append_zeros(header));
+  }
   TEST_ASSERT_EQUAL_UINT32(1, ram.erase_calls);
 }
 
@@ -55,7 +57,7 @@ static void test_series_that_cannot_be_stored_are_refused(void) {
   open_log();
   TEST_ASSERT_EQUAL_INT(0, append_zeros(header));
   header.series++;
-  TEST_ASSERT_EQUAL_INT(-1, append_zeros(header));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_USAGE, append_zeros(header));
 
   speiz_reader_t reader;
   speiz_reader_init(&reader, &flash);
@@ -149,7 +151,7 @@ static void test_large_block_and_boot_numbers_work(void) {
   for (uint32_t i = 0; i < 2; i++) {
     setUp();
     open_log();
-    log_.next_seq = numbers[i] - 1;
+    log_.current.block_header.block_seq = numbers[i] - 2;
     log_.boot_id = numbers[i];
     save_range(1, 20);
     read_all(&before);
@@ -170,7 +172,7 @@ static void expect_refused(uint32_t block_size, uint32_t block_count, uint16_t p
   bad.block_size = block_size;
   bad.block_count = block_count;
   bad.prog_size = prog_size;
-  TEST_ASSERT_EQUAL_INT(-1, speiz_log_open(&log_, &bad));
+  TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_USAGE, speiz_log_open(&log_, &bad));
 }
 
 static void test_unusable_flash_settings_are_refused(void) {
@@ -259,7 +261,7 @@ static void test_flash_written_with_other_settings_is_left_alone(void) {
       ram.block_size = flash.block_size = block_size;
       ram.block_count = flash.block_count = sizeof memory / block_size;
       ram.prog_size = flash.prog_size = prog_size;
-      TEST_ASSERT_EQUAL_INT(same ? 0 : -1, speiz_log_open(&log_, &flash));
+      TEST_ASSERT_EQUAL_INT(same ? 0 : SPEIZ_ERROR_FORMAT, speiz_log_open(&log_, &flash));
     }
   }
   TEST_ASSERT_EQUAL_HEX8_ARRAY(copy, memory, sizeof memory);
@@ -275,7 +277,7 @@ static void test_one_block_with_other_settings_is_enough_to_refuse_the_flash(voi
     flash.prog_size = 8;
     speiz_block_header_write(&flash, block, &log_.current.block_header);
     flash.prog_size = 4;
-    TEST_ASSERT_EQUAL_INT(-1, speiz_log_open(&log_, &flash));
+    TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_FORMAT, speiz_log_open(&log_, &flash));
   }
 }
 
@@ -386,7 +388,8 @@ static void test_opening_and_reading_need_few_reads(void) {
 
   start_counting_reads();
   open_log();
-  TEST_ASSERT_LESS_THAN_UINT32(MAX_BLOCK_COUNT + 2 * 18, counted_reads()); /* two blocks */
+  /* All headers twice, and the chunks of two blocks. */
+  TEST_ASSERT_LESS_THAN_UINT32(2 * MAX_BLOCK_COUNT + 2 * 18, counted_reads());
 
   start_counting_reads();
   read_all(&after);

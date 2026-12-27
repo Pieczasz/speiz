@@ -318,7 +318,7 @@ static void test_every_read_error_is_reported(void) {
       TEST_ASSERT_LESS_OR_EQUAL_UINT32(size / 8 + 3, reads); /* 8 bytes at once, in two lists */
       return;
     }
-    TEST_ASSERT_EQUAL_INT(-1, result);
+    TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_FLASH, result);
   }
 }
 

@@ -125,6 +125,7 @@ static void restart(void) {
 
 static void step(uint8_t action, uint8_t number) {
   uint32_t blocks_may_be_lost = ram.broken_blocks != 0 ? SPEIZ_LOG_MAX_FAILED_BLOCKS : 1;
+  bool can_fail = ram.broken_blocks != 0 || log_.failed_calls < log_.next_try;
 
   switch (action % 8) {
   case 0:
@@ -150,7 +151,7 @@ static void step(uint8_t action, uint8_t number) {
     blocks_may_be_lost = SPEIZ_LOG_MAX_FAILED_BLOCKS;
     break;
   default:
-    assert(append(number, action / 8) || !ram.powered || ram.broken_blocks != 0 || !log_.is_open);
+    assert(append(number, action / 8) || !ram.powered || can_fail);
   }
   ram.read_error_armed = false;
   if (!ram.powered) {

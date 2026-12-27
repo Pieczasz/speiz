@@ -96,9 +96,10 @@ the functions are used. Files without a folder are in `src/`.
    and `speiz_block_next`.
 7. `speiz_log` decides where to write. `speiz_log_open` finds out where to continue after a start.
    `speiz_log_append` saves a chunk, and starts a new block if the current one is full or broken.
-   This is the hardest file, so read [what happens on flash](#what-happens-on-flash) first. Its
-   tests are `tests/test_log.c` and `tests/test_log_faults.c`. Both use `tests/log_helpers.h`, so
-   read that before them. In the second one, the names of the tests are enough the first time.
+   After an error it opens the log again. This is the hardest file, so read
+   [what happens on flash](#what-happens-on-flash) first. Its tests are `tests/test_log.c` and
+   `tests/test_log_faults.c`. Both use `tests/log_helpers.h`, so read that before them. In the
+   second one, the names of the tests are enough the first time.
 
 **Compression**
 
@@ -143,9 +144,9 @@ Some C that looks strange at first:
 | varint | A number that only takes as many bytes as it needs |
 | torn | Half written or half erased, because the power failed |
 
-Functions that look for something return 1 if they found it, 0 if there is nothing, and -1 if the
-flash cannot be read or was written with other settings. `speiz_log_open` and `speiz_log_append`
-return 0 if it worked and -1 if not.
+Functions that look for something return 1 if they found it, 0 if there is nothing, or an error.
+Errors are negative numbers, and `include/speiz.h` lists all three. `speiz_log_open` and
+`speiz_log_append` return 0 if it worked, or an error.
 
 ## What happens on flash
 
@@ -164,15 +165,20 @@ return 0 if it worked and -1 if not.
    (`start_block`). Then the chunk is tried again there. That block is usually the oldest one.
 
 **The device starts** (`speiz_log_open`). There is no list of chunks on flash. `find_newest` reads
-the headers of all blocks, and usually the chunks of one or two. Writing continues in the block
+the headers of all blocks, and usually the chunks of one or two. It looks again until it finds
+nothing newer, because one damaged byte can hide the newest block. Writing continues in the block
 that was started last, behind everything in it. After 127 restarts in one block, a new one is
 started instead, because a chunk has only 7 bits for them.
+
+**The flash fails** (`speiz_log_append`). An error is not the end, the next call just tries again.
+Only a try that erases blocks for nothing wears out the flash, so these get rarer: after n failed
+calls in a row, the next n / 8 calls return the error without trying.
 
 **Data is read** (`speiz_reader_next`). The blocks are read in the order of their numbers, and in
 each block one chunk after the other. Damaged places are skipped. Chunks can be saved in between,
 but read the payload of a chunk before that, because its block may be erased. After a read error
-the next call tries the same place again. Start a new reader after every `speiz_log_open`, because
-it can use the numbers of failed blocks again.
+the next call tries the same place again. Start a new reader when the log was opened again, also by
+`speiz_log_append` after an error, because then the numbers of failed blocks can come again.
 
 The log remembers two blocks, `current` and `newest_block`, and two places in `current`. Usually the
 blocks are the same, and the places too:
@@ -202,8 +208,8 @@ A reader continues at `current.off`. The next chunk goes to `write_off`, behind 
 | The power fails at every start, in a new block | The block with the newest chunk is never erased, so this costs at most the oldest block. The next chunk goes behind the damage, so the new block is only erased again when it is full |
 | Erasing fails and leaves old chunks behind | The checksum of a chunk includes the one of its block, so they do not count |
 | A chunk is written, but reading it back fails | It is saved again. The second try is marked (`second_try`), and the reader skips the copy |
-| The connection to the flash breaks | Before a block is erased, its header is read. If that fails, nothing is erased. If only writing fails, speiz stops after 4 failed blocks until the log is opened again. Then the same 4 blocks are tried, so the rest of the history stays |
-| The chip was not ready when the log was opened, so blocks looked erased | Before a block is erased, its number is checked. If it is newer than all blocks that were found, nothing is erased until the log is opened again |
+| The connection to the flash breaks | Before a block is erased, its header is read. If that fails, nothing is erased. If only writing fails, speiz stops after 4 failed blocks. The next call tries the same 4 again, so the rest of the history stays |
+| The chip was not ready when the log was opened, so blocks looked erased | If the whole flash looked empty, the log is opened again before anything is written. Before a block is erased, its number is checked. If it is newer than all blocks that were found, it stays, and the next call opens the log again |
 | A firmware update uses other flash settings or another format | Both are in every block header, and speiz refuses to open if they are different |
 | The clock is set back | A new chunk is started. The order comes from the block numbers and the place in the block, not from the time |
 | The clock starts at 0 after a restart | Every chunk has a boot number (`boot_id`), so it is clear which times belong together |
