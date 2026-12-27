@@ -3,9 +3,9 @@
 A small C99 library that keeps compressed sensor history in a crash-safe ring on microcontroller
 flash, until the device can upload it. No heap, no operating system, a few kilobytes of code.
 
-**Status: early development, not usable yet.** Samples from several series can be compressed, stored
-in a ring of flash blocks and read back after a power cut, also when a flash block wears out. The
-public API comes next.
+**Status: early development, not usable yet.** `speiz_open`, `speiz_add` and `speiz_save` work: they
+compress samples from several series and store them in a ring of flash blocks, also when the power
+fails or a block wears out. `speiz_read` comes next.
 
 To read the code, start with [`docs/how-it-works.md`](docs/how-it-works.md).
 

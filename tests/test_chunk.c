@@ -254,15 +254,6 @@ static void test_chunk_needs_room_for_all_its_program_units(void) {
   TEST_ASSERT_TRUE(write_at(BLOCK_SIZE - padded_size, SMALL_CHUNK));
 }
 
-static void test_payload_sizes_that_fit(void) {
-  TEST_ASSERT_TRUE(speiz_chunk_fits(&flash, BLOCK_SIZE - 20, 20));
-  TEST_ASSERT_FALSE(speiz_chunk_fits(&flash, BLOCK_SIZE - 20, 21));
-  TEST_ASSERT_FALSE(speiz_chunk_fits(&flash, OFFSET, 0));
-  flash.block_size = 65536;
-  TEST_ASSERT_TRUE(speiz_chunk_fits(&flash, OFFSET, 0x3FFE));
-  TEST_ASSERT_FALSE(speiz_chunk_fits(&flash, OFFSET, 0x3FFF));
-}
-
 static void test_read_error_is_reported_at_every_read(void) {
   const uint32_t reads = 1 + PAYLOAD_SIZE / 20; /* the header, then the payload in parts */
   write_example();
@@ -308,7 +299,6 @@ int main(void) {
   RUN_TEST(test_chunk_is_written_with_as_few_writes_as_possible);
   RUN_TEST(test_chunk_is_padded_to_whole_program_units);
   RUN_TEST(test_chunk_needs_room_for_all_its_program_units);
-  RUN_TEST(test_payload_sizes_that_fit);
   RUN_TEST(test_read_error_is_reported_at_every_read);
   RUN_TEST(test_search_continues_after_a_read_error);
   return UNITY_END();

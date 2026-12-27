@@ -7,20 +7,6 @@
 /* How many blocks speiz_log_append starts for one chunk. */
 #define SPEIZ_LOG_MAX_FAILED_BLOCKS 4u
 
-/* Usually `current` holds the newest chunk. After a power cut or a failed write it can be empty. */
-typedef struct speiz_log {
-  speiz_place_t current;      /* the block that was started last, behind its last chunk */
-  const speiz_flash_t *flash; /* must stay valid */
-  uint32_t write_off;         /* where the next chunk goes, the block size if `current` is full */
-  uint32_t newest_block;      /* holds the newest chunk, never erased */
-  uint32_t newest_seq;        /* its number */
-  uint32_t boot_id;
-  uint32_t failed_calls; /* in a row, since a block was erased for nothing */
-  uint32_t next_try;     /* the flash is left alone until `failed_calls` is this high */
-  int8_t error;          /* why the log is closed, 0 if it is open */
-  bool second_try;       /* the next chunk may be readable already */
-} speiz_log_t;
-
 /* Continues behind the newest chunk. Returns 0 or an error. */
 int speiz_log_open(speiz_log_t *log, const speiz_flash_t *flash);
 

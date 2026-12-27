@@ -2,10 +2,7 @@
 #ifndef SPEIZ_CHUNK_H
 #define SPEIZ_CHUNK_H
 
-#include "speiz.h"
 #include "speiz_block.h"
-
-#include <stdbool.h>
 
 #define SPEIZ_CHUNK_MAX_HEADER_SIZE 19u /* 4 + 1 + 1 + 1 + 2 + 10, see docs/format.md */
 #define SPEIZ_CHUNK_MAX_SAMPLES 256u
@@ -24,8 +21,6 @@ typedef struct speiz_chunk_header {
   uint32_t off; /* where the chunk starts in its block */
   uint32_t payload_off;
 } speiz_chunk_header_t;
-
-bool speiz_chunk_fits(const speiz_flash_t *flash, uint32_t payload_off, uint32_t payload_size);
 
 /* Writes a chunk at `off` in the block of `place`. Returns false if there is no room. Only
  * speiz_chunk_find shows whether writing worked. */

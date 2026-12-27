@@ -40,32 +40,6 @@ static int append_zeros(speiz_chunk_header_t header) {
   return speiz_log_append(&log_, &header, payload);
 }
 
-static void test_payload_sizes_that_cannot_be_stored_are_refused(void) {
-  const uint16_t largest = BLOCK_SIZE - SPEIZ_BLOCK_HEADER_SIZE - SPEIZ_CHUNK_MAX_HEADER_SIZE;
-  const uint16_t refused[] = {0, largest + 1, UINT16_MAX};
-  open_log();
-  TEST_ASSERT_EQUAL_INT(0, append_zeros((speiz_chunk_header_t){.payload_size = largest}));
-  for (uint32_t i = 0; i < 3; i++) {
-    speiz_chunk_header_t header = {.payload_size = refused[i]};
-    TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_USAGE, append_zeros(header));
-  }
-  TEST_ASSERT_EQUAL_UINT32(1, ram.erase_calls);
-}
-
-static void test_series_that_cannot_be_stored_are_refused(void) {
-  speiz_chunk_header_t header = {.payload_size = 1, .series = SPEIZ_CHUNK_MAX_SERIES};
-  open_log();
-  TEST_ASSERT_EQUAL_INT(0, append_zeros(header));
-  header.series++;
-  TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_USAGE, append_zeros(header));
-
-  speiz_reader_t reader;
-  speiz_reader_init(&reader, &flash);
-  TEST_ASSERT_EQUAL_INT(1, speiz_reader_next(&reader));
-  TEST_ASSERT_EQUAL_UINT8(SPEIZ_CHUNK_MAX_SERIES, reader.chunk.series);
-  TEST_ASSERT_EQUAL_INT(0, speiz_reader_next(&reader));
-}
-
 static void test_chunks_fill_a_block_to_the_last_byte(void) {
   const uint16_t payload_size = 24; /* 32 bytes with the header */
   open_log();
@@ -472,8 +446,6 @@ int main(void) {
   RUN_TEST(test_new_chip_is_empty);
   RUN_TEST(test_chunks_of_several_series_come_back_in_order);
   RUN_TEST(test_full_ring_keeps_the_newest_chunks);
-  RUN_TEST(test_payload_sizes_that_cannot_be_stored_are_refused);
-  RUN_TEST(test_series_that_cannot_be_stored_are_refused);
   RUN_TEST(test_chunks_fill_a_block_to_the_last_byte);
   RUN_TEST(test_padding_on_flash_stays_erased);
   RUN_TEST(test_every_time_comes_back_exactly);

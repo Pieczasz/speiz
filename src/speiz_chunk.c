@@ -23,7 +23,7 @@ static uint32_t size_on_flash(const speiz_flash_t *flash, uint32_t size) {
   return (size + low_bits) & ~low_bits;
 }
 
-bool speiz_chunk_fits(const speiz_flash_t *flash, uint32_t payload_off, uint32_t payload_size) {
+static bool fits(const speiz_flash_t *flash, uint32_t payload_off, uint32_t payload_size) {
   return payload_size != 0 && payload_size < ERASED_PAYLOAD_SIZE &&
          payload_off + payload_size <= flash->block_size;
 }
@@ -157,7 +157,7 @@ static int read_chunk(const speiz_flash_t *flash, speiz_place_t *place,
   header->payload_off = place->off + (uint32_t)(end - bytes);
 
   /* The checksum alone would accept some erased or zeroed flash. */
-  if (!speiz_chunk_fits(flash, header->payload_off, header->payload_size)) {
+  if (!fits(flash, header->payload_off, header->payload_size)) {
     return 0;
   }
   int result = read_payload_crc(flash, place->block, header);

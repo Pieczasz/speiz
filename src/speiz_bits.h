@@ -4,8 +4,6 @@
 
 #include "speiz.h"
 
-#include <stdbool.h>
-
 #define SPEIZ_FORWARDS 1
 #define SPEIZ_BACKWARDS (-1)
 

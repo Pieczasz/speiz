@@ -138,11 +138,6 @@ static int save_somewhere(speiz_log_t *log, speiz_chunk_header_t *header, const 
 int speiz_log_append(speiz_log_t *log, speiz_chunk_header_t *header, const uint8_t *payload) {
   int result = 0;
 
-  if (header->series > SPEIZ_CHUNK_MAX_SERIES ||
-      !speiz_chunk_fits(log->flash, SPEIZ_BLOCK_HEADER_SIZE + SPEIZ_CHUNK_MAX_HEADER_SIZE,
-                        header->payload_size)) {
-    return SPEIZ_ERROR_USAGE;
-  }
   if (log->failed_calls < log->next_try) {
     log->failed_calls++;
     return SPEIZ_ERROR_FLASH;

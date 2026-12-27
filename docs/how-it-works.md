@@ -31,8 +31,12 @@ The arrows are the way of the data: down when writing, and up when reading. No p
 above it.
 
 ```
-          samples                               samples
+  speiz_add, speiz_save                         samples
              |                                     ^
+ +-----------v-----------+                         |
+ | speiz.c               |                         |                when to save
+ +-----------|-----------+                         |
+             |                                     |
  +-----------v-----------+                         |
  | speiz_slots           |                         |                waiting in RAM
  +-----------|-----------+                         |
@@ -65,8 +69,8 @@ above it.
   it.
 - `speiz_reader` never writes, so it can also read a copy of the flash on a PC. To start at one
   chunk, it only asks the log which block was saved last.
-- The public API will connect them. Until then, `test_samples_survive_on_flash` in
-  `tests/test_codec.c` shows the whole way in about 25 lines.
+- `speiz_read` comes next. Until then, `test_samples_survive_on_flash` in `tests/test_codec.c` shows
+  how samples are read.
 
 ## Reading order
 
@@ -76,29 +80,31 @@ can use them. Start with the functions without `static`, in the order of the `.h
 helper when it is called. Then read the test with the same name in `tests/`, because it shows how
 the functions are used. Files without a folder are in `src/`.
 
-1. `include/speiz.h` has the three functions that the user writes for their flash: read, prog, which
-   means write, and erase. `port/flash_ram.c` is an example, a fake flash in RAM for the tests. Read
-   `speiz_flash_ram_init`, `ram_read`, `ram_prog` and `ram_erase`. It can also fail on purpose and
-   lose its power during a write. Skip that for now.
+1. `include/speiz.h` is all that a program sees. It has the public functions, and three functions
+   that the user writes for their flash: read, prog, which means write, and erase. The structs at
+   its end belong to the files below.
+2. `port/flash_ram.c` is an example for these three functions, a fake flash in RAM for the tests.
+   Read `speiz_flash_ram_init`, `ram_read`, `ram_prog` and `ram_erase`. It can also fail on purpose
+   and lose its power during a write. Skip that for now.
 
 **Storage**
 
-2. `speiz_bytes.h` puts numbers into bytes and gets them back. The lowest 8 bits come first, so the
+3. `speiz_bytes.h` puts numbers into bytes and gets them back. The lowest 8 bits come first, so the
    bytes are the same on every processor. Only a varint is different: it holds 7 bits per byte, and
    the highest come first.
-3. `speiz_crc32c` calculates a checksum over some bytes. If a bit changes later, the checksum does
+4. `speiz_crc32c` calculates a checksum over some bytes. If a bit changes later, the checksum does
    not fit anymore.
-4. `speiz_block` writes and reads the 32 bytes at the start of each block. The table in
+5. `speiz_block` writes and reads the 32 bytes at the start of each block. The table in
    [`format.md`](format.md#blocks) shows the fields. It also knows the order: `speiz_block_after` is
    the next block on the chip, and `speiz_block_next` the one that was started next.
-5. `speiz_chunk` handles one chunk, see the table in [`format.md`](format.md#chunks).
+6. `speiz_chunk` handles one chunk, see the table in [`format.md`](format.md#chunks).
    `speiz_chunk_write` writes a header and behind it the payload, in parts of at most 32 bytes.
    `speiz_chunk_find` finds the next valid chunk in a block. If a checksum does not fit, it moves
    one program unit further and tries again, because a chunk always starts with a new unit.
-6. `speiz_reader` goes through all chunks, from the oldest to the newest. When a block has no more
+7. `speiz_reader` goes through all chunks, from the oldest to the newest. When a block has no more
    chunks, it goes on in the block that was started next. `speiz_reader_start` can start at any
-   chunk. The tests of step 7 also test this file and `speiz_block_next`.
-7. `speiz_log` decides where to write. `speiz_log_open` finds out where to continue after a start.
+   chunk. The tests of step 8 also test this file and `speiz_block_next`.
+8. `speiz_log` decides where to write. `speiz_log_open` finds out where to continue after a start.
    `speiz_log_append` saves a chunk, and starts a new block if the current one is full or broken.
    After an error it opens the log again. This is the hardest file, so read
    [what happens on flash](#what-happens-on-flash) first. Its tests are `tests/test_log.c` and
@@ -107,17 +113,22 @@ the functions are used. Files without a folder are in `src/`.
 
 **Compression**
 
-8. `speiz_bits` writes single bits to RAM, and reads them from flash. It can also go backwards,
+9. `speiz_bits` writes single bits to RAM, and reads them from flash. It can also go backwards,
    because the times of a payload start at its end.
-9. `speiz_rlgr` writes small numbers in few bits, see [from samples to bits](#from-samples-to-bits).
-10. `speiz_codec` turns samples into small numbers, and those into a payload.
-11. `speiz_slots` is the memory where samples wait until they are saved, see
+10. `speiz_rlgr` writes small numbers in few bits, see
+    [from samples to bits](#from-samples-to-bits).
+11. `speiz_codec` turns samples into small numbers, and those into a payload.
+12. `speiz_slots` is the memory where samples wait until they are saved, see
     [what happens in RAM](#what-happens-in-ram).
 
-**The rest**
+**All together**
 
-12. `tests/fuzz/` tries millions of unusual inputs, and `port/qemu/` starts the tests on a simulated
-    board. `src/speiz.c` only returns the version.
+13. `speiz.c` has the public functions. `speiz_add` puts a sample into a slot, then saves every
+    series that has reached a limit. Its tests are `tests/test_speiz.c` and
+    `tests/test_speiz_faults.c`, one for every promise in `speiz.h`. Both use
+    `tests/speiz_helpers.h`.
+14. `tests/fuzz/` tries millions of unusual inputs, and `port/qemu/` starts the tests on a simulated
+    board.
 
 Not sure why a line is there? Remove it and run `make test`. The name of the test that fails usually
 tells you.
@@ -172,6 +183,13 @@ If there is no room for one more sample, the fullest slot has to be saved first.
 memory, and the header of its chunk is shared by the most samples. Afterwards the slot is empty but
 stays, because its encoder has learned how large the numbers of this series are. When all slots are
 empty and another series needs the memory, all of them are removed.
+
+Then `speiz_add` saves every series that has reached a limit. speiz has no clock, so the time of the
+new sample is "now" for all series. The distance to it counts in both directions. Otherwise, if the
+clock is set back by a day, a sample that waits would wait for one more day.
+
+A sample stays in memory until it is on flash. So if saving fails, `speiz_add` still returns 0, and
+the next call tries again. It only returns an error if there is no room left.
 
 ## What happens on flash
 

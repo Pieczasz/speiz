@@ -7,20 +7,6 @@
 #define SPEIZ_BLOCK_HEADER_SIZE 32u
 #define SPEIZ_FORMAT_VERSION 1u /* goes up with every change, starting with speiz 0.1 */
 
-typedef struct speiz_block_header {
-  uint64_t first_time; /* the times of the chunks count from here */
-  uint32_t block_seq;  /* every new block gets the next number, from 1 */
-  uint32_t boot_id;    /* the boot number when the block was started */
-  uint32_t crc;        /* set by speiz_block_header_read */
-} speiz_block_header_t;
-
-/* A position on the flash, and the header of its block, because its chunks depend on it. */
-typedef struct speiz_place {
-  speiz_block_header_t block_header;
-  uint32_t block;
-  uint32_t off;
-} speiz_place_t;
-
 /* The blocks form a ring. */
 uint32_t speiz_block_after(const speiz_flash_t *flash, uint32_t block);
 
