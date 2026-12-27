@@ -72,11 +72,11 @@ static uint32_t checksum(uint32_t payload_crc, const speiz_block_header_t *block
 }
 
 /* Writes the header, the payload and FF up to the next program unit, as if they were one buffer. */
-static void write_parts(const speiz_flash_t *flash, uint32_t block, uint32_t off,
-                        const uint8_t *next, const speiz_chunk_header_t *header,
-                        const uint8_t *payload) {
+static void write_parts(const speiz_flash_t *flash, uint32_t block, const uint8_t *next,
+                        const speiz_chunk_header_t *header, const uint8_t *payload) {
   uint64_t aligned[WRITE_SIZE / 8]; /* see the comment at `prog` in speiz.h */
   uint8_t *part = (uint8_t *)aligned;
+  uint32_t off = header->off;
   uint32_t payload_end = header->payload_off + header->payload_size;
   uint32_t end = size_on_flash(flash, payload_end);
 
@@ -101,13 +101,14 @@ bool speiz_chunk_write(const speiz_flash_t *flash, const speiz_place_t *place, u
   uint8_t *fields = put_fields(end, header, &place->block_header);
   uint8_t *start = fields - CRC_SIZE;
 
+  header->off = off;
   header->payload_off = off + (uint32_t)(end - start);
   if (size_on_flash(flash, header->payload_off + header->payload_size) > flash->block_size) {
     return false;
   }
   header->payload_crc = speiz_crc32c(0, payload, header->payload_size);
   put_le32(start, checksum(header->payload_crc, &place->block_header, fields, end));
-  write_parts(flash, place->block, off, start, header, payload);
+  write_parts(flash, place->block, start, header, payload);
   return true;
 }
 
@@ -152,6 +153,7 @@ static int read_chunk(const speiz_flash_t *flash, speiz_place_t *place,
     return size;
   }
   const uint8_t *end = get_fields(fields, header, &place->block_header);
+  header->off = place->off;
   header->payload_off = place->off + (uint32_t)(end - bytes);
 
   /* The checksum alone would accept some erased or zeroed flash. */

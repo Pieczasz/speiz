@@ -31,6 +31,7 @@ struct ChunkHeader {
     series: u8,
     second_try: bool,
     payload_crc: u32,
+    off: u32,
     payload_off: u32,
 }
 

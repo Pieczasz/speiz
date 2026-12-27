@@ -32,8 +32,8 @@ int speiz_block_header_write(const speiz_flash_t *flash, uint32_t block,
 int speiz_block_header_read(const speiz_flash_t *flash, uint32_t block,
                             speiz_block_header_t *header);
 
-/* Moves `place` behind the header of the block with the next higher number. Returns 1, 0 if there
- * is none, or an error. */
-int speiz_block_next(const speiz_flash_t *flash, speiz_place_t *place);
+/* Moves `place` behind the header of the block with the next higher number, below `end_seq`.
+ * Returns 1, 0 if there is none, or an error. */
+int speiz_block_next(const speiz_flash_t *flash, speiz_place_t *place, uint32_t end_seq);
 
 #endif

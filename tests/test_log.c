@@ -376,6 +376,63 @@ static void test_chunks_can_be_saved_while_reading(void) {
   }
 }
 
+/* Exactly the chunks from `first` on, counted in `before`. */
+static void expect_reader_continues_with(speiz_reader_t *reader, uint32_t first) {
+  for (uint32_t i = first; i < before.chunks; i++) {
+    TEST_ASSERT_EQUAL_INT(1, speiz_reader_next(reader));
+    TEST_ASSERT_EQUAL_UINT32(before.number[i], (uint32_t)reader->chunk.first_time);
+  }
+  TEST_ASSERT_EQUAL_INT(0, speiz_reader_next(reader));
+}
+
+static void test_reading_can_start_at_every_chunk(void) {
+  speiz_reader_t reader;
+  open_log();
+  TEST_ASSERT_EQUAL_INT(0, speiz_reader_start(&reader, &log_, 0, 0));
+  save_range(1, 50);
+  read_all(&before);
+
+  for (uint32_t i = 0; i < before.chunks; i++) {
+    TEST_ASSERT_EQUAL_INT(1,
+                          speiz_reader_start(&reader, &log_, before.block_seq[i], before.off[i]));
+    expect_reader_continues_with(&reader, i);
+  }
+}
+
+static void test_reading_starts_with_the_oldest_chunk_if_the_wanted_one_is_gone(void) {
+  speiz_reader_t reader;
+  open_log();
+  save_range(1, 50);
+  read_all(&before);
+
+  TEST_ASSERT_GREATER_THAN_UINT32(3, before.block_seq[0]);
+  for (uint32_t block_seq = 0; block_seq < before.block_seq[0]; block_seq++) {
+    TEST_ASSERT_EQUAL_INT(1, speiz_reader_start(&reader, &log_, block_seq, 100));
+    expect_reader_continues_with(&reader, 0);
+  }
+}
+
+static void test_reading_can_start_at_any_other_place(void) {
+  speiz_reader_t reader;
+  open_log();
+  save_range(1, 50);
+  uint32_t newest = log_.newest_seq;
+
+  for (uint32_t block_seq = 0; block_seq < newest + 2 * BLOCK_COUNT; block_seq++) {
+    for (uint32_t off = 0; off < BLOCK_SIZE + 100; off++) {
+      uint32_t last = 0;
+      int found = speiz_reader_start(&reader, &log_, block_seq, off);
+      TEST_ASSERT_EQUAL_INT(block_seq <= newest, found);
+      while (found == 1 && (found = speiz_reader_next(&reader)) == 1) {
+        TEST_ASSERT_GREATER_THAN_UINT32(last, (uint32_t)reader.chunk.first_time);
+        TEST_ASSERT_GREATER_OR_EQUAL_UINT32(block_seq, reader.place.block_header.block_seq);
+        last = (uint32_t)reader.chunk.first_time;
+      }
+      TEST_ASSERT_EQUAL_INT(0, found);
+    }
+  }
+}
+
 static const uint32_t MANY_READS = 10000;
 
 static void start_counting_reads(void) { speiz_flash_ram_fail_read_after(&ram, MANY_READS); }
@@ -394,6 +451,20 @@ static void test_opening_and_reading_need_few_reads(void) {
   start_counting_reads();
   read_all(&after);
   TEST_ASSERT_LESS_THAN_UINT32(7 * after.chunks, counted_reads());
+}
+
+/* The place of a block follows from its number, so its header is read twice, and no other one. */
+static void test_reading_starts_without_a_search(void) {
+  speiz_reader_t reader;
+  new_chip(MAX_BLOCK_COUNT, 4);
+  open_log();
+  save_range(1, 50);
+  read_all(&before);
+  for (uint32_t i = 0; i < before.chunks; i++) {
+    start_counting_reads();
+    speiz_reader_start(&reader, &log_, before.block_seq[i], before.off[i]);
+    TEST_ASSERT_EQUAL_UINT32(2, counted_reads());
+  }
 }
 
 int main(void) {
@@ -419,6 +490,10 @@ int main(void) {
   RUN_TEST(test_boots_are_counted_across_blocks);
   RUN_TEST(test_new_block_after_127_restarts);
   RUN_TEST(test_chunks_can_be_saved_while_reading);
+  RUN_TEST(test_reading_can_start_at_every_chunk);
+  RUN_TEST(test_reading_starts_with_the_oldest_chunk_if_the_wanted_one_is_gone);
+  RUN_TEST(test_reading_can_start_at_any_other_place);
   RUN_TEST(test_opening_and_reading_need_few_reads);
+  RUN_TEST(test_reading_starts_without_a_search);
   return UNITY_END();
 }

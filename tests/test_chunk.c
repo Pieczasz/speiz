@@ -89,6 +89,7 @@ static void test_written_chunk_is_valid(void) {
   TEST_ASSERT_EQUAL_UINT32(EXAMPLE.boot_id, found.boot_id);
   TEST_ASSERT_TRUE(found.second_try);
   TEST_ASSERT_EQUAL_HEX32(speiz_crc32c(0, payload, PAYLOAD_SIZE), found.payload_crc);
+  TEST_ASSERT_EQUAL_UINT32(OFFSET, found.off);
   TEST_ASSERT_EQUAL_UINT32(OFFSET + HEADER_SIZE, found.payload_off);
 }
 

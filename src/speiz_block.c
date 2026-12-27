@@ -62,9 +62,9 @@ int speiz_block_header_read(const speiz_flash_t *flash, uint32_t block,
   return 1;
 }
 
-int speiz_block_next(const speiz_flash_t *flash, speiz_place_t *place) {
+int speiz_block_next(const speiz_flash_t *flash, speiz_place_t *place, uint32_t end_seq) {
   uint32_t seq = place->block_header.block_seq;
-  uint32_t next_seq = UINT32_MAX;
+  uint32_t next_seq = end_seq;
   uint32_t next = place->block;
   uint32_t block = place->block;
 
@@ -81,7 +81,7 @@ int speiz_block_next(const speiz_flash_t *flash, speiz_place_t *place) {
     }
   } while (block != place->block && next_seq != seq + 1);
 
-  if (next_seq == UINT32_MAX) {
+  if (next_seq == end_seq) {
     return 0;
   }
   if (speiz_block_header_read(flash, next, &place->block_header) != 1) {

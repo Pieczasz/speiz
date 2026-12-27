@@ -27,7 +27,7 @@ static speiz_log_t log_;
 static chunk_t chunks[MAX_CHUNKS];
 static uint32_t chunk_count;
 static bool erasing_can_fail;
-static uint32_t newest_end; /* behind the newest chunk that must be readable */
+static uint32_t newest_end; /* behind the newest chunk that was saved */
 
 static uint8_t payload_byte(uint32_t number, uint32_t i) { return (uint8_t)(number * 31 + i * 7); }
 static uint16_t samples_of(uint32_t number) { return (uint16_t)(1 + number % 256); }
@@ -75,13 +75,12 @@ static uint32_t count_lost_blocks(void) {
 static void check(uint32_t blocks_may_be_lost) {
   speiz_reader_t reader;
   uint32_t next_number = 0;
-  int found;
 
   for (uint32_t number = 0; number < chunk_count; number++) {
     chunks[number].found = false;
   }
-  speiz_reader_init(&reader, &flash);
-  while ((found = speiz_reader_next(&reader)) == 1) {
+  int found = speiz_reader_start(&reader, &log_, 0, 0);
+  while (found == 1 && (found = speiz_reader_next(&reader)) == 1) {
     uint32_t number = (uint32_t)reader.chunk.first_time;
     expect_right_content(reader.place.block, &reader.chunk, number);
     assert(number >= next_number && !chunks[number].lost);

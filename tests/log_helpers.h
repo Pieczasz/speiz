@@ -21,6 +21,8 @@ typedef struct content {
   uint32_t number[MAX_CHUNKS];
   uint32_t boot[MAX_CHUNKS];
   uint32_t block[MAX_CHUNKS];
+  uint32_t block_seq[MAX_CHUNKS];
+  uint32_t off[MAX_CHUNKS];
 } content_t;
 
 static uint8_t memory[BLOCK_SIZE * MAX_BLOCK_COUNT];
@@ -111,6 +113,8 @@ static inline void read_all(content_t *content) {
     content->number[count] = number;
     content->boot[count] = reader.chunk.boot_id;
     content->block[count] = reader.place.block;
+    content->block_seq[count] = reader.place.block_header.block_seq;
+    content->off[count] = reader.chunk.off;
     content->blocks += count == 0 || content->block[count] != content->block[count - 1];
     count++;
   }

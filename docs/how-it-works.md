@@ -59,8 +59,8 @@ above it.
   the number of samples and the first time are in it.
 - The decoder reads the payload straight from flash, 8 bytes at a time. So nobody needs a buffer for
   it.
-- `speiz_log` and `speiz_reader` do not know each other either. The reader never writes, so it can
-  also read a copy of the flash on a PC.
+- `speiz_reader` never writes, so it can also read a copy of the flash on a PC. To start at one
+  chunk, it only asks the log which block was saved last.
 - The public API will connect them. Until then, `test_samples_survive_on_flash` in
   `tests/test_codec.c` shows the whole way in about 25 lines.
 
@@ -92,8 +92,8 @@ the functions are used. Files without a folder are in `src/`.
    `speiz_chunk_find` finds the next valid chunk in a block. If a checksum does not fit, it moves
    one program unit further and tries again, because a chunk always starts with a new unit.
 6. `speiz_reader` goes through all chunks, from the oldest to the newest. When a block has no more
-   chunks, it goes on in the block that was started next. The tests of step 7 also test this file
-   and `speiz_block_next`.
+   chunks, it goes on in the block that was started next. `speiz_reader_start` can start at any
+   chunk. The tests of step 7 also test this file and `speiz_block_next`.
 7. `speiz_log` decides where to write. `speiz_log_open` finds out where to continue after a start.
    `speiz_log_append` saves a chunk, and starts a new block if the current one is full or broken.
    After an error it opens the log again. This is the hardest file, so read
@@ -175,10 +175,14 @@ Only a try that erases blocks for nothing wears out the flash, so these get rare
 calls in a row, the next n / 8 calls return the error without trying.
 
 **Data is read** (`speiz_reader_next`). The blocks are read in the order of their numbers, and in
-each block one chunk after the other. Damaged places are skipped. Chunks can be saved in between,
-but read the payload of a chunk before that, because its block may be erased. After a read error
-the next call tries the same place again. Start a new reader when the log was opened again, also by
-`speiz_log_append` after an error, because then the numbers of failed blocks can come again.
+each block one chunk after the other. Damaged places are skipped. After a read error the next call
+tries the same place again. Chunks can be saved in between, but read the payload of a chunk before
+that, because its block may be erased.
+
+`speiz_reader_start` starts at one chunk. The place of its block follows from the block number,
+because the blocks are used in turn. It reads no block that is newer than the last saved chunk.
+Such a block can be erased again, and then another one gets the same number. For the same reason,
+start a new reader when the log was opened again, also by `speiz_log_append` after an error.
 
 The log remembers two blocks, `current` and `newest_block`, and two places in `current`. Usually the
 blocks are the same, and the places too:

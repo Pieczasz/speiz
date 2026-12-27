@@ -19,8 +19,9 @@ typedef struct speiz_chunk_header {
   uint16_t payload_size; /* at least 1, and it must fit in a block */
   uint8_t series;        /* at most SPEIZ_CHUNK_MAX_SERIES */
   bool second_try;       /* the first try may have left a readable copy */
-  /* speiz_chunk_find and speiz_chunk_write set these two. */
+  /* speiz_chunk_find and speiz_chunk_write set the rest. */
   uint32_t payload_crc;
+  uint32_t off; /* where the chunk starts in its block */
   uint32_t payload_off;
 } speiz_chunk_header_t;
 

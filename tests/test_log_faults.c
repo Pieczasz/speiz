@@ -492,6 +492,54 @@ static void test_newest_block_stays_if_opening_has_missed_it(void) {
   }
 }
 
+static void test_start_of_reading_reports_every_read_error(void) {
+  speiz_reader_t reader;
+  open_log();
+  save_range(1, 20);
+  for (uint32_t block_seq = 0; block_seq <= log_.newest_seq; block_seq++) {
+    for (uint32_t reads = 0;; reads++) {
+      speiz_flash_ram_fail_read_after(&ram, reads);
+      int found = speiz_reader_start(&reader, &log_, block_seq, 0);
+      if (ram.read_error_armed) {
+        TEST_ASSERT_EQUAL_INT(1, found);
+        break;
+      }
+      TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_FLASH, found);
+    }
+  }
+}
+
+static int cut_power_behind_the_chunk(void *ctx, uint32_t block, uint32_t off, const void *buf,
+                                      uint32_t len) {
+  int result = prog_only_if_erased(ctx, block, off, buf, len);
+  ram.powered = off < SPEIZ_BLOCK_HEADER_SIZE;
+  return result;
+}
+
+/* Its block can still be erased, and then another chunk can get the same block number and place. */
+static void test_chunk_that_does_not_count_as_saved_is_not_read(void) {
+  speiz_reader_t reader;
+  open_log();
+  save_range(1, 2);
+  log_.write_off = BLOCK_SIZE;
+  flash.prog = cut_power_behind_the_chunk;
+  TEST_ASSERT_LESS_THAN_UINT16(20, payload_size_of(5)); /* one part */
+  TEST_ASSERT_EQUAL_INT(SPEIZ_ERROR_FLASH, append(5));
+  speiz_flash_ram_power_on(&ram);
+  EXPECT_CHUNKS(1, 2, 5);
+
+  TEST_ASSERT_EQUAL_INT(1, speiz_reader_start(&reader, &log_, 0, 0));
+  TEST_ASSERT_EQUAL_INT(1, speiz_reader_next(&reader));
+  TEST_ASSERT_EQUAL_INT(1, speiz_reader_next(&reader));
+  TEST_ASSERT_EQUAL_UINT32(2, (uint32_t)reader.chunk.first_time);
+  TEST_ASSERT_EQUAL_INT(0, speiz_reader_next(&reader));
+  TEST_ASSERT_EQUAL_INT(0, speiz_reader_next(&reader));
+
+  memory[log_.newest_block * BLOCK_SIZE] ^= 1; /* now the other block is the only one */
+  TEST_ASSERT_EQUAL_INT(0, speiz_reader_start(&reader, &log_, 0, 0));
+  TEST_ASSERT_EQUAL_INT(0, speiz_reader_next(&reader));
+}
+
 static uint32_t reads_until_damage;
 
 static int damage_one_read(void *ctx, uint32_t block, uint32_t off, void *buf, uint32_t len) {
@@ -965,6 +1013,8 @@ int main(void) {
   RUN_TEST(test_saving_goes_on_as_soon_as_the_chip_answers_again);
   RUN_TEST(test_newest_block_stays_if_opening_has_missed_it);
   RUN_TEST(test_damaged_byte_while_opening_costs_no_history);
+  RUN_TEST(test_start_of_reading_reports_every_read_error);
+  RUN_TEST(test_chunk_that_does_not_count_as_saved_is_not_read);
   RUN_TEST(test_reading_continues_after_a_read_error);
   RUN_TEST(test_reading_comes_to_an_end_even_if_every_tenth_read_fails);
   RUN_TEST(test_one_read_error_during_append_does_not_stop_saving);
