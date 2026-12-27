@@ -10,6 +10,7 @@
  *   speiz_open   finds the history again after a start
  *   speiz_add    takes a sample, which waits in memory until it is saved
  *   speiz_save   saves what waits
+ *   speiz_read   copies saved samples, for example to send them to a server
  *
  * - Saved samples survive a power cut at any moment, also while speiz writes or erases. Only the
  *   samples that still wait are lost.
@@ -32,6 +33,7 @@ const char *speiz_version(void);
 typedef struct speiz speiz_t; /* defined at the end of this file */
 
 #define SPEIZ_MIN_BLOCK_SIZE 128u
+#define SPEIZ_MAX_BLOCK_SIZE 0x1000000u /* 16 MB, because an id has 24 bits for the offset */
 
 /* Your flash. speiz uses all of its blocks in turn. It does not report other data in them, it just
  * erases it. The functions return 0 on success. They never get more than 32 bytes at once, and stay
@@ -71,16 +73,24 @@ typedef struct speiz_flash {
  * speiz_open copies the settings, but `flash` and `memory` must stay valid. */
 typedef struct speiz_config {
   const speiz_flash_t *flash;
-  void *memory;                /* at any address, shared by all series */
+  void *memory;                /* at any address, shared by all series. NULL if you only read */
   uint32_t memory_size;        /* the sum for all series */
   uint32_t save_after_samples; /* 1 saves every sample at once, more than 256 never wait */
   uint64_t save_after_time;    /* how old the first waiting sample can get, in the unit of `time` */
 } speiz_config_t;
 
+typedef struct speiz_sample {
+  uint64_t id; /* never 0, and goes up with every saved sample, also after a restart */
+  uint64_t time;
+  int32_t value;
+  uint32_t series;
+  uint32_t boot; /* goes up after a restart, for clocks that start at 0 again */
+} speiz_sample_t;
+
 /* Finds the history on the flash. What waited in `memory` before is lost. After SPEIZ_ERROR_FLASH
  * just go on. After another error every call returns it, until you open it again.
  * To start again, also after SPEIZ_ERROR_FORMAT, erase all blocks with your own function and then
- * open it. */
+ * open it. The ids start from the beginning, so forget the old ones. */
 int speiz_open(speiz_t *speiz, const speiz_config_t *config);
 
 /* Adds a sample, then saves every series that has reached a limit. speiz has no clock, so nothing
@@ -92,6 +102,13 @@ int speiz_add(speiz_t *speiz, uint32_t series, uint64_t time, int32_t value);
 /* Saves everything that waits. 0 means that all of it is on flash. An error shows that the flash
  * does not work, but nothing is lost. */
 int speiz_save(speiz_t *speiz);
+
+/* Copies saved samples, the ones behind the id `after`. Start with 0, then use the id of the last
+ * sample. Returns how many, at most `max_samples`, and only 0 means that there are no more. Each
+ * series comes in order, but the series are mixed.
+ * If `after` was overwritten or erased, it goes on with the oldest sample. After flash errors a
+ * sample can come twice, with two ids. */
+int speiz_read(const speiz_t *speiz, uint64_t after, speiz_sample_t *samples, uint32_t max_samples);
 
 /* Only speiz uses the rest of this file. It is here so that a program can create a speiz_t. */
 

@@ -5,8 +5,6 @@
 
 #include "flash_ram.h"
 #include "speiz.h"
-#include "speiz_codec.h"
-#include "speiz_reader.h"
 #include "unity.h"
 
 #define BLOCK_SIZE 256u
@@ -43,17 +41,17 @@ static inline void new_chip(uint32_t block_size, uint16_t prog_size) {
 }
 
 /* A series comes in order and without gaps. Only its oldest samples can be missing. */
-static inline void mark_as_saved(uint32_t series, uint64_t time, int32_t value) {
+static inline void mark_as_saved(const speiz_sample_t *sample) {
   bool has_older = false;
 
   for (uint32_t i = 0; i < list_size; i++) {
     entry_t *entry = &list[i];
-    if (entry->series != series) {
+    if (entry->series != sample->series) {
       continue;
     }
     if (entry->saved) {
       has_older = true;
-    } else if (entry->time == time && entry->value == value) {
+    } else if (entry->time == sample->time && entry->value == sample->value) {
       entry->saved = true;
       return;
     } else {
@@ -65,21 +63,21 @@ static inline void mark_as_saved(uint32_t series, uint64_t time, int32_t value) 
 
 /* Compares everything that is saved with the list. */
 static inline void find_saved(void) {
-  speiz_reader_t reader;
-  speiz_decoder_t decoder;
-  uint64_t time;
-  int32_t value;
+  speiz_sample_t samples[5];
+  uint64_t last_id = 0;
+  int count;
 
   for (uint32_t i = 0; i < list_size; i++) {
     list[i].saved = false;
   }
-  speiz_reader_init(&reader, &flash);
-  while (speiz_reader_next(&reader) == 1) {
-    speiz_decoder_init(&decoder, &flash, reader.place.block, &reader.chunk);
-    while (speiz_decoder_next(&decoder, &time, &value) == 1) {
-      mark_as_saved(reader.chunk.series, time, value);
+  while ((count = speiz_read(&history, last_id, samples, 5)) > 0) {
+    for (int i = 0; i < count; i++) {
+      TEST_ASSERT_TRUE(samples[i].id > last_id);
+      last_id = samples[i].id;
+      mark_as_saved(&samples[i]);
     }
   }
+  TEST_ASSERT_EQUAL_INT(0, count);
 }
 
 static inline uint32_t count_saved(uint32_t series) {

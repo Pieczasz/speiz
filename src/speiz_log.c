@@ -7,8 +7,8 @@ static bool is_power_of_two(uint32_t number) { return number != 0 && (number & (
 
 static bool is_usable(const speiz_flash_t *flash) {
   return flash->block_count >= 2 && is_power_of_two(flash->block_size) &&
-         flash->block_size >= SPEIZ_MIN_BLOCK_SIZE && is_power_of_two(flash->prog_size) &&
-         flash->prog_size <= SPEIZ_BLOCK_HEADER_SIZE;
+         flash->block_size >= SPEIZ_MIN_BLOCK_SIZE && flash->block_size <= SPEIZ_MAX_BLOCK_SIZE &&
+         is_power_of_two(flash->prog_size) && flash->prog_size <= SPEIZ_BLOCK_HEADER_SIZE;
 }
 
 /* Finds `current`, the block that was started last, and `newest_block`, the newest one with a

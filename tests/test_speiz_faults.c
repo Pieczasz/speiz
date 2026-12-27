@@ -8,8 +8,10 @@ void tearDown(void) {}
 /* After this error every call returns it, and nothing is written. */
 static void expect_refused(int error) {
   uint32_t writes = ram.prog_calls + ram.erase_calls;
+  speiz_sample_t sample;
 
   TEST_ASSERT_EQUAL_INT(error, speiz_open(&history, &config));
+  TEST_ASSERT_EQUAL_INT(error, speiz_read(&history, 0, &sample, 1));
   TEST_ASSERT_EQUAL_INT(error, speiz_add(&history, TEMPERATURE, 1, 20));
   TEST_ASSERT_EQUAL_INT(error, speiz_save(&history));
   TEST_ASSERT_EQUAL_UINT32(writes, ram.prog_calls + ram.erase_calls);
@@ -38,6 +40,9 @@ static void test_flash_that_cannot_be_used_is_refused(void) {
   expect_refused(SPEIZ_ERROR_USAGE);
   config.flash = &flash;
   flash.block_count = 1;
+  expect_refused(SPEIZ_ERROR_USAGE);
+  flash.block_count = BLOCK_COUNT;
+  flash.block_size = 2 * SPEIZ_MAX_BLOCK_SIZE;
   expect_refused(SPEIZ_ERROR_USAGE);
 }
 

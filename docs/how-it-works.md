@@ -31,14 +31,16 @@ The arrows are the way of the data: down when writing, and up when reading. No p
 above it.
 
 ```
-  speiz_add, speiz_save                         samples
+  speiz_add, speiz_save                        speiz_read
              |                                     ^
- +-----------v-----------+                         |
- | speiz.c               |                         |                when to save
- +-----------|-----------+                         |
+ +-----------v-------------------------------------|-----------+
+ | speiz.c                                                     |
+ | when to save                                  looks twice   |
+ +-----------|-------------------------------------^-----------+
              |                                     |
  +-----------v-----------+                         |
- | speiz_slots           |                         |                waiting in RAM
+ | speiz_slots           |                         |
+ | waiting in RAM        |                         |
  +-----------|-----------+                         |
              |                                     |
  +-----------v-----------+             +-----------|-----------+
@@ -69,8 +71,6 @@ above it.
   it.
 - `speiz_reader` never writes, so it can also read a copy of the flash on a PC. To start at one
   chunk, it only asks the log which block was saved last.
-- `speiz_read` comes next. Until then, `test_samples_survive_on_flash` in `tests/test_codec.c` shows
-  how samples are read.
 
 ## Reading order
 
@@ -124,8 +124,9 @@ the functions are used. Files without a folder are in `src/`.
 **All together**
 
 13. `speiz.c` has the public functions. `speiz_add` puts a sample into a slot, then saves every
-    series that has reached a limit. Its tests are `tests/test_speiz.c` and
-    `tests/test_speiz_faults.c`, one for every promise in `speiz.h`. Both use
+    series that has reached a limit. `speiz_read` goes through the chunks behind an id and copies
+    their samples. The tests are `tests/test_speiz.c`, `tests/test_speiz_read.c` and
+    `tests/test_speiz_faults.c`, one for every promise in `speiz.h`. All three use
     `tests/speiz_helpers.h`.
 14. `tests/fuzz/` tries millions of unusual inputs, and `port/qemu/` starts the tests on a simulated
     board.
@@ -157,6 +158,7 @@ Some C that looks strange at first:
 | `boot_id` | Boot number: one more than in the newest chunk. A start that saved nothing does not count |
 | `first_time` | In a chunk: the time of its first sample. In a block: the time that its chunks count from |
 | place | `block` and `off` together, and the header of the block |
+| id | Where a sample is: the number of its block, the offset of its chunk, and its place in the chunk |
 | crc | Checksum |
 | varint | A number that only takes as many bytes as it needs |
 | torn | Half written or half erased, because the power failed |
@@ -217,15 +219,17 @@ started instead, because a chunk has only 7 bits for them.
 Only a try that erases blocks for nothing wears out the flash, so these get rarer: after n failed
 calls in a row, the next n / 8 calls return the error without trying.
 
-**Data is read** (`speiz_reader_next`). The blocks are read in the order of their numbers, and in
-each block one chunk after the other. Damaged places are skipped. After a read error the next call
-tries the same place again. Chunks can be saved in between, but read the payload of a chunk before
-that, because its block may be erased.
+**Data is read** (`speiz_read`). `speiz_reader` goes through the blocks in the order of their
+numbers, and in each block from one chunk to the next. Damaged places are skipped. The id of a
+sample tells where it is. So speiz can go on behind any id without a list, and because the blocks
+are used in turn, it even knows where to look for the block with this number.
 
-`speiz_reader_start` starts at one chunk. The place of its block follows from the block number,
-because the blocks are used in turn. It reads no block that is newer than the last saved chunk.
-Such a block can be erased again, and then another one gets the same number. For the same reason,
-start a new reader when the log was opened again, also by `speiz_log_append` after an error.
+It reads no block that is newer than the last saved chunk. Such a block can be erased again, and
+then another one gets the same number.
+
+A chunk is read twice, first for its checksum and then for its samples. If a byte is damaged on the
+way from the chip only the second time, a value would be wrong and nobody would notice. So
+`speiz_read` repeats everything until two looks in a row give the same.
 
 The log remembers two blocks, `current` and `newest_block`, and two places in `current`. Usually the
 blocks are the same, and the places too:
@@ -316,8 +320,9 @@ and `speiz_encoder_restart` starts the next one.
 
 ## What it does not promise
 
-- After a failed `speiz_log_append` the chunk can be appended again. If the log was opened or
-  another chunk was appended in between, it may be read twice.
+- After an error of the flash a sample can come twice, with two ids. That happens if a chunk was
+  written but could not be read back, and more samples were added before the next try.
+- An error of the flash can also make the boot number go up, because the log is opened again.
 - A read error right after writing looks like a failed write. Then the oldest block may be erased
   earlier than needed.
 - Saving stops if more than three blocks next to each other are broken, or if only one good block is
