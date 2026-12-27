@@ -1,8 +1,8 @@
 # The format on flash
 
 Everything that speiz writes, so that other programs can read a copy of the flash. The format has
-its own version number, now 1. After version 0.1 of the library it goes up with every change. Until
-version 1.0 this can happen at any time, and then older data cannot be read anymore.
+its own version number, now 1. After version 0.1 of the library it goes up with every change. Before
+version 1.0 of the library this can happen at any time, and then older data cannot be read anymore.
 
 - Numbers with a fixed size are unsigned and have their lowest byte first.
 - A **varint** takes as many bytes as the number needs. Each byte holds 7 bits, the highest ones
@@ -13,14 +13,15 @@ version 1.0 this can happen at any time, and then older data cannot be read anym
 
 ## Blocks
 
-Block n starts at byte n * `block_size`. If it is in use, it starts with this header. Chunks of
-samples follow, and the rest of the block is erased, which reads as `FF`.
+The flash is divided into blocks of `block_size` bytes, a power of two from 128 bytes to 16 MB. A
+block that is in use starts with this header. Chunks of samples follow, and the rest of the block is
+erased, which reads as `FF`.
 
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 2 | `SP` |
 | 2 | 1 | Format version: 1 |
-| 3 | 1 | `prog_size` |
+| 3 | 1 | `prog_size`: 1, 2, 4, 8, 16 or 32 |
 | 4 | 4 | `block_size` |
 | 8 | 4 | Block number, starts at 1 and goes up with every new block |
 | 12 | 4 | Boot number, goes up when the device restarts. Starts that saved no chunk do not count |
@@ -29,17 +30,17 @@ samples follow, and the rest of the block is erased, which reads as `FF`.
 | 28 | 4 | Checksum of bytes 0 to 27 |
 
 Without a correct checksum there is nothing to read in the block. The settings are the same in every
-block, so a program that does not know them can take them from the first correct header. speiz
+block. A program that does not know them looks for the first correct header, every 128 bytes. speiz
 refuses to open flash with another format version or other settings, and erases nothing. It only
 notices other settings if a block with a correct header starts at the same address with both.
 
-Read the blocks in the order of their numbers, not in their order on the chip. The numbers never
-start again: with a new block every second they last for 136 years.
+Read the blocks in the order of their numbers, not in their order on the chip. No number is used
+twice: with a new block every second they last for 136 years.
 
 ## Chunks
 
 A chunk holds up to 256 samples of one series. The first one starts right behind the block header.
-Every chunk is filled up with `FF` to a multiple of `prog_size`.
+Every chunk is filled up with `FF` to a multiple of `prog_size`. No checksum covers these bytes.
 
 | Offset | Size | Field |
 |---|---|---|
@@ -53,35 +54,42 @@ Every chunk is filled up with `FF` to a multiple of `prog_size`.
 
 The checksum is `crc32c(crc32c(0, payload) ^ block_checksum, header)`, where `header` is everything
 from offset 4 to the payload, and `block_checksum` is the last field of the block header. This way a
-chunk only counts in the block that it was written for. Times are calculated with 64 bits and wrap
+chunk only counts in the block that it was written for. Times are unsigned, have 64 bits and wrap
 around. The boot number of a chunk is the one of its block plus the restarts.
+
+The id of a sample is `block_number << 32 | chunk_offset << 8 | place`. The offset counts from the
+start of the block, and the first sample of a chunk has place 0.
 
 To find all chunks of a block:
 
 1. Start right behind the block header.
-2. There is a chunk if the payload size is not 0 or 16383, the chunk ends inside the block, and the
-   checksum is correct. Continue behind it, at the next multiple of `prog_size`.
+2. There is a chunk if the payload size is not 0 or 16383 (erased bytes), the chunk ends inside the
+   block, and the checksum is correct. Continue behind it, at the next multiple of `prog_size`.
 3. If there is none, the bytes here are damaged or unused, for example because the power failed.
    Continue `prog_size` bytes further.
 4. Stop when the rest of the block is erased. This is where speiz writes the next chunk.
 
-If speiz cannot read a chunk back after writing it, it writes the chunk again into another block and
-sets the second-try bit. Later both copies may be readable. Skip a chunk with this bit if the chunk
-that was read before it, also in another block, has the same series, number of samples, first time,
-boot number and `crc32c(0, payload)`.
+If speiz cannot read a chunk back after writing it, it writes the samples again into another block
+and sets the second-try bit. Later both copies may be readable. Skip a chunk with this bit if the
+chunk that was read before it, also in another block, has the same series, number of samples, first
+time, boot number and `crc32c(0, payload)`. The start times of the two blocks can be different, so
+compare the calculated times. If newer samples were added before the second try, the copies are not
+the same, and the older samples come twice.
 
 ## Payload
 
 A payload is two lists of numbers. The values are read forwards from the first byte, and the times
-backwards from the last byte. Every byte is read from its highest bit to its lowest.
+backwards from the last byte. Every byte and every number starts with its highest bit. A list ends
+with 0 bits up to a whole byte.
 
 | List | First number | Every other number |
 |---|---|---|
 | Values | zigzag of the first value | zigzag of the change since the value before |
 | Times | first step: second time minus first time | zigzag of the change since the step before |
 
-Values and steps are calculated with 32 bits and wrap around. The first time is in the chunk header,
-so a single sample has no list of times.
+Values are signed and steps are unsigned. Both have 32 bits and wrap around, so a step of `FFFFFFFF`
+is 4294967295. If the clock goes back, a new chunk starts. The first time is in the chunk header, so
+a single sample has no list of times.
 
 The idea behind the next rules is explained in
 [`how-it-works.md`](how-it-works.md#from-samples-to-bits).
@@ -103,8 +111,9 @@ A code starts with ones and a 0 that ends them:
   `low` if there were no ones. Add the number of ones if there were 2 or more.
 - 16 ones, without a 0 behind them: the code is the next 32 bits. Add 16 to `low`.
 
-`run` stays between 0 and 120, and `low` between 0 and 208. The number of samples in the header
-tells where a list ends. The last zeros can be more than it needs.
+`run` never leaves the range from 0 to 120, and `low` the range from 0 to 208: a result outside
+becomes the limit. The number of samples in the header tells where a list ends. The last zeros can
+be more than it needs.
 
 ## Example
 
