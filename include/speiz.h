@@ -65,7 +65,7 @@ typedef struct speiz_flash {
  * is none.
  *
  *   samples saved at once         1     16     64    256
- *   bytes of flash per sample    13.5   1.9    1.0    0.8
+ *   bytes of flash per sample    13.4   1.9    1.1    0.9
  *   bytes of memory per series    60    100    200    500
  *
  * The flash is an average of 92 real series, noisy ones need up to 2 bytes more. The memory is

@@ -51,7 +51,7 @@ T_BIN := $(TEST_SRC:tests/%.c=$(T)/%)
 Q_RUN := $(TEST_SRC:tests/%.c=$(Q)/%.run)
 F_RUN := $(patsubst tests/fuzz/%.c,$(F)/%.run,$(wildcard tests/fuzz/fuzz_*.c))
 
-.PHONY: all lib test test-cpp test-rust test-m0 $(Q_RUN) test-system fuzz $(F_RUN) coverage size check-symbols format format-check lint ci clean help
+.PHONY: all lib test test-cpp test-rust test-readme test-m0 $(Q_RUN) test-system fuzz $(F_RUN) coverage size check-symbols format format-check lint ci clean help
 .DEFAULT_GOAL := all
 # Keep object files between runs instead of deleting them as intermediates.
 .SECONDARY:
@@ -112,6 +112,14 @@ test-rust: $(BUILD)/libspeiz.a ## Check that a Rust program can use the library
 	@$(RUSTC) --edition 2021 -D warnings -L $(BUILD) -l static=speiz \
 	  tests/rust/use_speiz.rs -o $(BUILD)/rust/use_speiz && $(BUILD)/rust/use_speiz
 	@echo "works from Rust"
+
+# ---------------------------------------------------------------- README
+test-readme: $(BUILD)/libspeiz.a ## Check that the first program in README.md works
+	@mkdir -p $(BUILD)/readme
+	@sed -n '/^```c$$/,/^```$$/{/^```/d;p;}' README.md > $(BUILD)/readme/first.c
+	@$(CC) $(STD) $(TESTWARN) -Wno-unused-parameter -Iinclude $(BUILD)/readme/first.c $< -o $(BUILD)/readme/first
+	@test $$($(BUILD)/readme/first | wc -l) -eq 120
+	@echo "the program in README.md reads back all 120 samples"
 
 # ---------------------------------------------------------------- coverage (needs GCC 14 or newer)
 coverage: ## Fail unless the tests reach 100% line, branch and MC/DC coverage of src/
@@ -198,7 +206,7 @@ format-check: ## Fail if a source file is not formatted
 lint: ## Look for mistakes with clang-tidy
 	$(CLANG_TIDY) --quiet $(LIB_SRC) $(PORT_SRC) -- $(STD) -Iinclude -Isrc -Iport
 
-ci: format-check lint test test-cpp test-rust check-symbols size ## The quick checks. GitHub also runs test-m0, test-system, coverage, fuzz and CMake
+ci: format-check lint test test-cpp test-rust test-readme check-symbols size ## The quick checks. GitHub also runs test-m0, test-system, coverage, fuzz and CMake
 
 clean: ## Remove the build directory
 	rm -rf $(BUILD)

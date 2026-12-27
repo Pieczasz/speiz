@@ -1,7 +1,7 @@
 # How speiz works
 
-Read this before the code. It takes about 10 minutes. The exact bytes are in
-[`format.md`](format.md).
+Read this before the code. It takes about 10 minutes. [`how-to-use.md`](how-to-use.md) is for people
+who only want to use speiz, and the exact bytes on flash are in [`format.md`](format.md).
 
 ## The idea
 
@@ -325,6 +325,24 @@ run ends earlier, its length is written over that 0.
 
 `speiz_encoder_has_room` tells if one more sample fits. If not, the payload has to be saved first,
 and `speiz_encoder_restart` starts the next one.
+
+## Which test answers which question
+
+| Question | Answer |
+|---|---|
+| Does each part work alone? | `tests/test_codec.c` and the others that are named like a part |
+| Is every promise in `speiz.h` true? | `tests/test_speiz.c`, `tests/test_speiz_read.c` and `tests/test_speiz_faults.c` |
+| What if the power fails at any single write? | `tests/test_log_faults.c` and `tests/test_speiz_faults.c` |
+| What about all the stories that nobody thought of? | `tests/test_stories.c` and `tests/fuzz/fuzz_speiz.c` |
+| Can strange bytes on the flash break it? | The other programs in `tests/fuzz/` |
+| Does a whole device survive when somebody pulls the plug? | `tests/system/pull_the_plug.c` |
+| Does it still work after ten years, and with as little flash as before? | `tests/system/ten_years.c` |
+| Does it run on a small 32-bit chip? | `make test-m0` runs most of the tests above on one |
+| Does it work from C++ and Rust, and is the README right? | `make test-cpp`, `make test-rust` and `make test-readme` |
+| Did the tests run every line, and try every condition both ways? | `make coverage` |
+| Is the library still small, and without variables of its own? | `make size` and `make check-symbols` |
+
+All of this runs on GitHub after every push. It cannot show how a real chip behaves.
 
 ## What it does not promise
 

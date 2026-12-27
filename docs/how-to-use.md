@@ -1,0 +1,154 @@
+# How to use speiz
+
+[`speiz.h`](../include/speiz.h) says what each function promises, and the
+[README](../README.md#a-first-program) has a first program. This page answers the questions that
+come after that.
+
+## Saving
+
+Samples wait in `memory` until their series reaches a limit. You set at least one:
+
+- `save_after_samples = 16`: at most 15 samples of each sensor can be lost.
+- `save_after_time = 900`: at most the last 15 minutes can be lost, if your times are in seconds.
+  With one sample per minute this costs about the same as 16 samples.
+- With both, the limit that comes first counts.
+
+What you should know:
+
+- You choose the number of each sensor, from 0 to 126. It is stored with the samples, so the same
+  number must always mean the same sensor, also after an update of your firmware.
+- speiz has no clock. Every `speiz_add` checks the limits of all sensors. If all of them stop, the
+  last samples wait until you call `speiz_save`.
+- After an important sample, such as an alarm, call `speiz_save`. Also call it before you restart
+  the device.
+- Too little memory costs flash, but no samples. When it is full, the series that needs the most
+  space is saved early.
+- If the clock is set back by less than two times the limit, samples can wait up to three times as
+  long. With a larger step they are saved at once.
+- The numbers in the README are for `prog_size = 1`. With 4 a sample that is saved alone needs 15.4
+  bytes instead of 13.4, because every chunk starts at a new unit.
+
+## Errors
+
+| Error | What it means | What to do |
+|---|---|---|
+| `SPEIZ_ERROR_FLASH` | The flash does not work right now | Just go on. speiz tries again, and the samples wait in memory |
+| `SPEIZ_ERROR_FORMAT` | The history was written with other flash settings or by another version | Use the old settings again, or [start again](#starting-again) |
+| `SPEIZ_ERROR_USAGE` | A mistake in the program | Look at the settings and at the number of the series |
+
+- `speiz_add` returns 0 as soon as speiz has the sample, also if the flash is broken. It only
+  returns an error if the memory is full too, and then this sample was not taken. So use
+  `speiz_save` to find out if the flash works, and report its error to your server.
+- speiz tries less often when it fails many times, so that a broken chip is not worn out even more.
+- After a flash error `speiz_read` returns it too, until a save works again. So call `speiz_save`
+  before an upload. A program that only reads calls `speiz_open` again.
+
+## Uploading
+
+```c
+uint64_t last_id = ask_the_server();
+int count;
+
+while ((count = speiz_read(&history, last_id, samples, 32)) > 0 && send_to_server(samples, count)) {
+  last_id = samples[count - 1].id;
+}
+```
+
+- The server only remembers the id of the last sample that it got. If the connection breaks, the
+  next upload goes on from there.
+- Only 0 means that there is nothing more. Fewer samples than you asked for does not.
+- The series are mixed, but each one is in the right order.
+- If the next sample was overwritten already, speiz goes on with the oldest one. The server sees
+  that as a gap in the times.
+- After flash errors a sample can come twice, with two ids. It has the same series, time and value.
+
+## Your flash
+
+- `block_size` must be a power of two, and there must be at least two blocks. With two, speiz stops
+  saving when one of them breaks. With more it goes on with the others.
+- Once there is data on the flash, keep all settings and the start address. speiz usually notices
+  another `block_size` or `prog_size` and refuses to open. It cannot notice the rest.
+- speiz erases other data in its blocks without asking. So give it blocks that nothing else uses.
+- If other code uses the same chip or the same bus, lock it inside of your three functions.
+- A chip that does not answer looks erased, for example when a cable is loose. Return an error from
+  `read` then. It is enough to check the ID of the chip when the device starts.
+- Some chips, such as STM32L4 and STM32G4, raise an interrupt (NMI) when data is read that was half
+  written during a power cut. Handle it in your firmware, because speiz reads such places again at
+  every start.
+- All blocks wear out equally. Two sensors with one sample per minute erase each block of a 16 KB
+  flash 1,128 times in ten years. Flash survives 10,000 to 100,000 times.
+- The checksums catch accidents, not tampering. Anyone who can reach the flash can read and change
+  the data.
+
+## How long the calls take
+
+These times are calculated for a chip like the W25Q64 on a 20 MHz bus. Nothing was measured on a
+real board yet.
+
+| Call | On the flash | Time |
+|---|---|---|
+| `speiz_add`, and the sample only waits | nothing | |
+| `speiz_add` or `speiz_save`, and three sensors are saved | 6 writes | 0.5 ms |
+| the same, and a new block starts | 6 writes, 1 erase | 46 ms |
+| `speiz_open` with a full chip of 64 KB, 1 MB or 8 MB | up to 4,700 reads | 8, 20 or 90 ms |
+| `speiz_read`, the next 32 samples | about 35 reads | 0.4 ms |
+| `speiz_read`, and there is nothing newer | about 400 reads | 6 ms |
+| `speiz_read` from the oldest sample on, 64 KB, 1 MB or 8 MB | up to 4,100 reads | 1, 12 or 80 ms |
+
+- Three sensors with one sample per minute start a new block about once a day. An erase usually
+  takes 45 ms, but an old chip can need 400 ms.
+- One call only erases more than one block if a block is broken.
+- A call needs at most 460 bytes of stack on a Cortex-M0+, plus what your three functions need.
+
+## Deep sleep
+
+If a part of the RAM survives the sleep, like the RTC memory of an ESP32, put the `speiz_t`, the
+`speiz_flash_t` and `memory` there. Then just go on after the sleep, without `speiz_open`. You can
+also copy them there before the sleep, and back to the same addresses after it.
+
+Otherwise, call `speiz_save` before every sleep and `speiz_open` after it. That works too, but a
+sample that is saved alone needs 13.4 bytes instead of about 2.
+
+## Interrupts and tasks
+
+- Never call speiz in an interrupt, because an erase takes too long. Put the sample into a queue,
+  and add it in your main loop or in a task.
+- Only one call can run at a time, also for `speiz_read`. With several tasks, use one lock around
+  all calls, or let one task do everything.
+- Your three flash functions must not call speiz.
+
+## Devices without a clock
+
+`time` can be anything that goes up, like the seconds since the start. After a restart it begins at
+0 again, but `boot` is higher, so nothing gets mixed up.
+
+If the device learns the real time later, for example from the server, add it as a series of its
+own: the time is still the seconds since the start, and the value is the real time. The server can
+then calculate the real time of all samples with the same `boot`. Do it again from time to time,
+because `boot` can also go up after a flash error.
+
+## When the power fails
+
+Some devices notice early that the power fails, and a capacitor keeps them running for a moment.
+Then `speiz_save` can save what waits. That takes about 0.5 ms for three sensors. But about 1 of 100
+saves starts a new block, and that takes 45 ms or more. If the capacitor is too small for that, set
+the limits as if you did not have it.
+
+## Starting again
+
+To delete everything, or after `SPEIZ_ERROR_FORMAT`, erase all blocks and open the history again:
+
+```c
+for (uint32_t block = 0; block < flash.block_count; block++) {
+  flash.erase(flash.ctx, block);
+}
+speiz_open(&history, &config);
+```
+
+The ids then start from the beginning. So the server must forget the last id, or see it as a new
+device.
+
+## Reading the flash on a PC
+
+`speiz_read` also works on a copy of the flash. Set `memory` to `NULL` and `memory_size` to 0, then
+speiz never writes. [`tests/system/pull_the_plug.c`](../tests/system/pull_the_plug.c) does that.
